@@ -1,2 +1,15 @@
 .DS_Store
 node_modules/
+
+# 明文照片绝不能进公开仓库：photos/ 里只提交 photos/enc/ 下的密文和清单
+photos/**/*.jpg
+photos/**/*.jpeg
+photos/**/*.png
+photos/**/*.webp
+photos/**/*.heic
+photos/**/*.gif
+photos/**/*.tif
+photos/**/*.tiff
+photos/.resized/
+photos/tmp/
+*.resized.jpg

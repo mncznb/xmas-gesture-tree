@@ -15,6 +15,10 @@ export const CONFIG = {
     // { src: 'photos/family.jpg', caption: '全家福 2025' },
   ],
 
+  // 🔒 加密照片清单（由 tools/encrypt-photos.mjs 生成）。文件存在时左上角会出现“🔒 照片”，
+  // 输入密码才能看到；没解锁时照常显示上面的 photos 或内置占位图。详见 README“加密的全家福照片”。
+  encryptedPhotos: 'photos/enc/manifest.json',
+
   // 内置占位图（photos 为空时使用）
   placeholderPhotos: [
     { src: 'assets/placeholders/ornament.svg', caption: 'Merry Christmas' },

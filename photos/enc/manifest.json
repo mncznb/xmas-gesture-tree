@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "cipher": "AES-256-GCM",
+  "kdf": "PBKDF2-SHA256",
+  "photos": [
+    {
+      "file": "photo-01.bin",
+      "salt": "6u1hsdwofDzy23WxFeruSg==",
+      "iv": "siIjdh4Nxpa6Yzef",
+      "iterations": 1000000,
+      "caption": "海边"
+    },
+    {
+      "file": "photo-02.bin",
+      "salt": "gPlu8k5ugwyMbaXplfT4Fg==",
+      "iv": "4HcXtmi62D3HJcNV",
+      "iterations": 1000000,
+      "caption": "生日"
+    },
+    {
+      "file": "photo-03.bin",
+      "salt": "Qe6HS0BghPw0xd7oIQewSQ==",
+      "iv": "eJEkLEDQsUAKww0v",
+      "iterations": 1000000,
+      "caption": "夏天"
+    }
+  ]
+}

@@ -12,6 +12,8 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
+import { encryptBytes } from '../tools/encrypt-photos.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -41,6 +43,10 @@ function makeBeatWav(file, secs = 30, rate = 48000) {
   fs.writeFileSync(file, Buffer.concat([h, data]));
 }
 makeBeatWav(BEAT_WAV);
+
+// 加密照片测试用的密码和图片（不是真实密码，也不是真实照片）
+const TEST_PHOTO_PASSWORD = 'snow-test-2468';
+const TEST_PHOTO = path.join(HERE, 'media/fist.jpg');
 
 // 后备麦克风：有的 macOS 环境里（宿主程序没有系统麦克风权限）Chrome 的假麦克风 getUserMedia 会一直卡住不返回。
 // 这时等 3 秒后改用页面里合成的同款节拍 MediaStream（或者按 mode='deny' 模拟用户拒绝），
@@ -419,6 +425,94 @@ async function testBuiltinMusic() {
   await browser.close();
 }
 
+// ---------- 8. 加密照片：输错提示、输对显示、刷新自动解锁、锁上 ----------
+async function testEncryptedPhotos() {
+  const label = '加密照片';
+  note(`\n=== ${label} ===`);
+  const plain = fs.readFileSync(TEST_PHOTO);
+  const enc = encryptBytes(plain, TEST_PHOTO_PASSWORD);
+  const manifest = { version: 1, cipher: 'AES-256-GCM', kdf: 'PBKDF2-SHA256',
+    photos: [{ file: 'test-01.bin', salt: enc.salt, iv: enc.iv, iterations: enc.iterations, caption: '测试照片' }] };
+  check(`${label}: 密文里没有明文 JPEG`, !enc.data.includes(plain.subarray(0, 64)) && !(enc.data[0] === 0xff && enc.data[1] === 0xd8));
+  const browser = await launch([]);
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  // 用测试清单和测试密文替换仓库里的 photos/enc/（不碰真实照片）
+  await ctx.route('**/photos/enc/manifest.json', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(manifest) }));
+  await ctx.route('**/photos/enc/test-01.bin', (r) => r.fulfill({ contentType: 'application/octet-stream', body: enc.data }));
+  const page = await ctx.newPage();
+  const errs = attachConsole(page, label);
+  const lockState = () => page.evaluate(() => ({ ...window.__xmas.photoLock }));
+  await page.goto(BASE + '?nocam=1');
+  await waitFor(page, (a) => a.mode === 'fallback', 10000);
+  await page.waitForFunction(() => window.__xmas.photoLock.ready, null, { timeout: 10000 });
+  check(`${label}: 有清单时显示“🔒 照片”按钮`, await page.isVisible('#btnLock'), await page.textContent('#btnLock'));
+  check(`${label}: 没解锁时用占位图`, await page.evaluate(() => !window.__xmas.photoLock.unlocked));
+  // 按钮小巧、不挡树
+  const r = await page.evaluate(() => {
+    const b = window.__xmas.scene.treeScreenBox(), e = document.getElementById('btnLock').getBoundingClientRect();
+    return { right: e.right / innerWidth, bottom: e.bottom / innerHeight, w: e.width, h: e.height, treeLeft: b.left, treeTop: b.top };
+  });
+  check(`${label}: 按钮小巧且不挡树`, r.w < 200 && r.h < 60 && (r.right <= r.treeLeft || r.bottom <= r.treeTop), JSON.stringify(r));
+
+  // 输错
+  await page.click('#btnLock');
+  await page.fill('#lockPw', 'wrong-password');
+  await page.click('#lockGo');
+  await page.waitForFunction(() => window.__xmas.photoLock.lastResult, null, { timeout: 20000 });
+  const msg = await page.textContent('#lockMsg');
+  const s1 = await lockState();
+  check(`${label}: 输错密码温和提示、仍是锁着的`, s1.lastResult === 'wrong' && !s1.unlocked && /不太对/.test(msg), msg);
+  const stored0 = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('xmas-photo')).length);
+  check(`${label}: 输错不保存任何东西`, stored0 === 0);
+  await page.screenshot({ quality: 85, path: path.join(OUT, 'photo-lock-wrong.jpg') });
+
+  // 输对
+  await page.fill('#lockPw', TEST_PHOTO_PASSWORD);
+  await page.click('#lockGo');
+  await page.waitForFunction(() => window.__xmas.photoLock.unlocked, null, { timeout: 20000 });
+  // 解出来的字节和原图一样，并且确实画成了卡片
+  const shown = await page.evaluate(async () => {
+    const src = window.__xmas.photoLock.srcs[0];
+    const buf = await (await fetch(src)).arrayBuffer();
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    await window.__xmas.spawnPhoto();
+    const ev = window.__xmas.events.filter((e) => e.type === 'photo').pop();
+    return { src, hash, size: buf.byteLength, lastPhoto: ev && ev.src, cards: window.__xmas.scene.cards.length };
+  });
+  const want = crypto.createHash('sha256').update(plain).digest('hex');
+  check(`${label}: 输对密码后解密出原图并显示成卡片`, shown.src.startsWith('blob:') && shown.hash === want && shown.lastPhoto === shown.src && shown.cards > 0,
+    `size=${shown.size} cards=${shown.cards}`);
+  check(`${label}: 解锁后按钮变成 🔓`, (await page.textContent('#btnLock')).includes('🔓'));
+  const stored = await page.evaluate(() => localStorage.getItem('xmas-photo-keys-v1') || '');
+  check(`${label}: 本机只保存派生密钥，不保存密码`, stored.length > 0 && !stored.includes(TEST_PHOTO_PASSWORD));
+  await page.waitForTimeout(1500);
+  await page.screenshot({ quality: 85, path: path.join(OUT, 'photo-lock-unlocked.jpg') });
+
+  // 刷新 → 自动解锁
+  await page.reload();
+  await page.waitForFunction(() => window.__xmas.photoLock.ready, null, { timeout: 20000 });
+  const s2 = await lockState();
+  check(`${label}: 刷新后自动解锁`, s2.unlocked && s2.auto && s2.count === 1);
+
+  // 锁上（忘记密码）
+  await page.click('#btnLock');
+  await page.click('#lockForget');
+  const s3 = await lockState();
+  const left = await page.evaluate(() => localStorage.getItem('xmas-photo-keys-v1'));
+  check(`${label}: 锁上后清掉密钥、换回占位图`, !s3.unlocked && left === null && (await page.textContent('#btnLock')).includes('🔒'));
+  await page.reload();
+  await page.waitForFunction(() => window.__xmas.photoLock.ready, null, { timeout: 20000 });
+  check(`${label}: 锁上后刷新不会自动解锁`, !(await lockState()).unlocked);
+  // 在密码框里打空格不会切换散开/聚拢
+  await page.click('#btnLock');
+  await page.focus('#lockPw');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(200);
+  check(`${label}: 在密码框打字不触发快捷键`, (await getApp(page)).state === 'gathered');
+  check(`${label}: 无控制台报错`, errs.length === 0, errs.join(' | '));
+  await browser.close();
+}
+
 if (!fs.existsSync(Y4M)) { console.error(`缺少 ${Y4M}，先运行 python3 tests/make_gesture_video.py`); process.exit(1); }
 await testCamera('假摄像头（Chrome fake device 播放手势视频）', BASE + '?debug=1',
   ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${Y4M}`, `--use-file-for-fake-audio-capture=${BEAT_WAV}`]);
@@ -429,6 +523,7 @@ await testInsecure();
 await testLayout();
 await testMicReactive();
 await testBuiltinMusic();
+await testEncryptedPhotos();
 
 const failed = results.filter((r) => !r.ok);
 note(`\n结果：${results.length - failed.length}/${results.length} 通过`);

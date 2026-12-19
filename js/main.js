@@ -3,6 +3,7 @@ import { getTheme } from './themes.js';
 import { XmasScene } from './scene.js';
 import { GestureController, describeError, HAND_LINKS } from './gesture.js';
 import { AudioReactive, describeMicError } from './audio.js';
+import { PhotoLock } from './photo-lock.js';
 
 // 网址参数：?theme=neutral  ?nocam=1（不用摄像头）  ?video=xxx.mp4（用视频代替摄像头，测试用）  ?debug=1
 const params = new URLSearchParams(location.search);
@@ -109,6 +110,7 @@ function endDrag(e) {
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 window.addEventListener('keydown', (e) => {
+  if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; // 在密码框里打字时不触发快捷键
   if (e.code === 'Space') { e.preventDefault(); setScattered(!scene.scattered, 'key'); }
   if (e.code === 'ArrowLeft') scene.addSpin(-1.5);
   if (e.code === 'ArrowRight') scene.addSpin(1.5);
@@ -279,8 +281,9 @@ if (params.get('nocam') === '1') enterFallback('已按设置不使用摄像头')
 else startCamera();
 
 // ---------- 照片卡片 ----------
-const photoList = (CONFIG.photos && CONFIG.photos.length ? CONFIG.photos : CONFIG.placeholderPhotos)
+const basePhotoList = (CONFIG.photos && CONFIG.photos.length ? CONFIG.photos : CONFIG.placeholderPhotos)
   .map((p) => (typeof p === 'string' ? { src: p, caption: '' } : p));
+let photoList = basePhotoList; // 解锁加密照片后换成解密出来的 blob: 地址
 const imageCache = new Map();
 function loadImage(src) {
   if (!imageCache.has(src)) {
@@ -312,6 +315,68 @@ function scheduleNextPhoto() {
 }
 setTimeout(() => { spawnPhoto(); scheduleNextPhoto(); }, 3500);
 app.spawnPhoto = spawnPhoto;
+
+// ---------- 🔒 加密照片 ----------
+// photos/enc/manifest.json 存在时显示左上角的“🔒 照片”。密码对了就把卡片换成解密后的照片，
+// 并把派生出的密钥记在本机 localStorage，下次自动解锁；“锁上”会忘掉密钥、换回占位图。
+const lock = new PhotoLock(CONFIG.encryptedPhotos || 'photos/enc/manifest.json');
+app.photoLock = { available: false, unlocked: false, count: 0 };
+const lockEl = $('lock'), lockBtn = $('btnLock'), lockPanel = $('lockPanel'), lockPw = $('lockPw'), lockGo = $('lockGo'), lockMsg = $('lockMsg');
+function setLockMsg(text, warn = false) { lockMsg.textContent = text; lockMsg.classList.toggle('warn', warn); }
+function openLockPanel(open) {
+  lockPanel.classList.toggle('hidden', !open);
+  lockBtn.setAttribute('aria-expanded', String(open));
+  if (open && !lock.photos) setTimeout(() => lockPw.focus(), 0);
+  if (!open) setLockMsg('');
+}
+lock.onChange = (list) => {
+  const on = !!list;
+  photoList = on ? list : basePhotoList;
+  photoIndex = 0;
+  app.photoLock.unlocked = on; app.photoLock.count = on ? list.length : 0;
+  app.photoLock.srcs = on ? list.map((p) => p.src) : [];
+  for (const [k, v] of imageCache) if (k.startsWith('blob:')) imageCache.delete(k);
+  lockBtn.textContent = on ? '🔓 照片' : '🔒 照片';
+  lockBtn.classList.toggle('on', on);
+  $('lockLocked').classList.toggle('hidden', on);
+  $('lockUnlocked').classList.toggle('hidden', !on);
+  logEvent('photoLock', { unlocked: on });
+};
+lockBtn.addEventListener('click', () => openLockPanel(lockPanel.classList.contains('hidden')));
+lockPanel.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = lockPw.value;
+  if (!pw) { setLockMsg('先输入密码哦'); return; }
+  if (!(window.crypto && crypto.subtle)) { setLockMsg('这个地址不能解密照片，请用 https 地址打开', true); return; }
+  lockGo.disabled = true; lockPw.disabled = true;
+  setLockMsg('❄️ 正在解冻照片…');
+  const r = await lock.unlock(pw);
+  lockGo.disabled = false; lockPw.disabled = false;
+  if (r === 'ok') {
+    lockPw.value = '';
+    openLockPanel(false);
+    toast(`🎄 照片已解锁，共 ${lock.photos.length} 张`, 3500);
+    spawnPhoto();
+  } else if (r === 'wrong') {
+    setLockMsg('密码好像不太对，再试一次吧 ❄️', true);
+    lockPw.select();
+  } else {
+    setLockMsg('照片暂时打不开，检查一下网络再试试', true);
+  }
+  app.photoLock.lastResult = r;
+});
+$('lockForget').addEventListener('click', () => {
+  lock.lock();
+  openLockPanel(false);
+  toast('🔒 照片已锁上，这台设备不再记住密码', 3500);
+});
+lock.load().then(async (ok) => {
+  app.photoLock.available = ok;
+  if (!ok) return;
+  lockEl.classList.remove('hidden');
+  if (window.crypto && crypto.subtle && await lock.tryStored()) app.photoLock.auto = true;
+  app.photoLock.ready = true;
+});
 
 function rrect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);

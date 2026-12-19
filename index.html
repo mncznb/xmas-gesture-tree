@@ -23,6 +23,25 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
+  <!-- 🔒 加密照片：有 photos/enc/manifest.json 时才显示 -->
+  <div id="lock" class="lock hidden">
+    <button id="btnLock" class="lock-btn" type="button" aria-expanded="false">🔒 照片</button>
+    <form id="lockPanel" class="lock-panel hidden" autocomplete="off">
+      <div id="lockLocked">
+        <label for="lockPw" class="lock-label">输入密码，看看我们的照片</label>
+        <div class="lock-row">
+          <input id="lockPw" class="lock-input" type="password" inputmode="text" enterkeyhint="done" placeholder="密码" />
+          <button id="lockGo" class="lock-go" type="submit">解锁</button>
+        </div>
+      </div>
+      <div id="lockUnlocked" class="hidden">
+        <div class="lock-label">照片已解锁，会在这台设备上记住</div>
+        <button id="lockForget" class="lock-go lock-forget" type="button">🔒 锁上（忘记密码）</button>
+      </div>
+      <div id="lockMsg" class="lock-msg" role="status"></div>
+    </form>
+  </div>
+
   <audio id="bgm" src="assets/music/jingle-bells.mp3" preload="none" loop></audio>
 
   <div class="bottom">

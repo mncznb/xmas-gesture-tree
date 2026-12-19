@@ -20,8 +20,10 @@ js/main.js                 启动流程、按钮、提示、鼠标/触摸退化�
 js/scene.js                Three.js 粒子圣诞树、雪花、照片卡片、自动调整粒子数量
 js/gesture.js              摄像头和 MediaPipe 手势识别（全部在本地运行）
 js/audio.js                音乐律动：Web Audio AnalyserNode 分析麦克风或内置音乐的音量和低音节拍
+js/photo-lock.js           🔒 加密照片：用密码在本机解密 photos/enc/ 里的照片（WebCrypto）
+tools/encrypt-photos.mjs   本地加密照片的脚本（只用 Node 自带模块）
 assets/music/              内置背景音乐 jingle-bells.mp3（公有领域，来源见下文“内置音乐的来源和许可”）
-photos/                    ★ 主人自己的照片放这里（然后在 js/config.js 里登记文件名）
+photos/enc/                🔒 加密后的全家福（*.bin 密文 + manifest.json），仓库里只有这些，没有明文照片
 assets/placeholders/       内置的圣诞装饰占位图（还没放照片时显示这些）
 assets/fonts/              Sacramento 细手写体（OFL 开源授权），离线时用系统手写体后备
 vendor/three/              Three.js r170（固定版本，已放进仓库，不依赖 CDN）
@@ -91,17 +93,49 @@ python3 -m http.server 8000
 
 ## 换成自己的照片
 
-1. 把照片放进 `photos/` 文件夹，例如 `photos/family.jpg`。
-2. 打开 `js/config.js`，在 `photos` 里登记：
-   ```js
-   photos: [
-     'photos/family.jpg',
-     { src: 'photos/2024-christmas.jpg', caption: '2024 圣诞' },
-   ],
-   ```
-3. 刷新页面。卡片每 7–13 秒飘出一张（`photoIntervalSec` 可调）。列表为空时显示内置占位图。
+照片有家人正脸，仓库又是公开的，所以请用下面的 **🔒 加密的全家福照片**。没解锁或没有加密照片时，卡片显示内置的圣诞装饰占位图（`assets/placeholders/`）。卡片每 7–13 秒飘出一张（`js/config.js` 的 `photoIntervalSec` 可调），同一时间最多两张。
 
-照片宽度建议不超过 1600 像素。⚠️ 部署到公开的 GitHub Pages 后，照片任何人都能看到。
+## 🔒 加密的全家福照片
+
+仓库是公开的，所以照片**只以加密后的形式**放进仓库（`photos/enc/*.bin`），网页上输入密码才能看到：
+
+- 左上角有一个小小的 **🔒 照片**。点开输入密码 → 照片在本机浏览器里用 WebCrypto 解密，变成照片卡片飘出来。
+- 密码对了，这台设备会记住（在 localStorage 里存的是由密码算出来的解密密钥，不是密码本身），下次打开自动解锁，按钮变成 **🔓 照片**。
+- 想让这台设备忘掉：点 **🔓 照片 → 🔒 锁上（忘记密码）**，就换回内置占位图。
+- 密码错了会温和地提示再试一次。没解锁时照常显示占位图。
+- 加密方式：每张照片随机 salt，PBKDF2-SHA256 迭代 1,000,000 次派生 AES-256-GCM 密钥，每张随机 iv。`manifest.json` 里只有文件名、salt、iv、迭代次数和图片说明。
+- 解密需要 HTTPS 或 localhost（GitHub Pages 是 HTTPS，没问题）。
+
+> ⚠️ 明文照片绝对不要放进仓库。`.gitignore` 已经忽略了 `photos/` 下的 jpg/png/webp/heic 等图片；原图请放在仓库外面（比如桌面上的文件夹）。
+> 密码也不要写进任何文件、提交信息或截图里。提交前可以用 `git grep <密码>` 和 `git log -p | grep <密码>` 检查一下。
+
+### 加照片
+
+照片放在仓库外，在仓库根目录运行（需要 macOS，用自带的 `sips` 缩图；Node 18 以上，不用装任何 npm 包）：
+
+```bash
+node tools/encrypt-photos.mjs --append "/路径/新照片.jpg=说明文字"
+```
+
+运行时会提示输入密码（不显示），**必须和现在的密码一样**，脚本会先拿已有照片验证一下，不一样就停下来。
+`=` 后面是卡片下方的说明文字，可以不写。脚本会把照片缩到长边约 1600 像素、压到 400 KB 以内、去掉 EXIF/GPS 等信息，然后加密成 `photos/enc/photo-NN.bin`，并更新 `manifest.json`。缩图的中间文件放在系统临时目录，用完就删。
+
+然后提交 `photos/enc/` 下的新文件，推上去即可。
+
+### 换密码 / 重新整理照片
+
+不加 `--append`，把**所有**要显示的照片一起重新加密一遍（会删掉 `photos/enc/` 里旧的 `.bin`，重写 `manifest.json`）：
+
+```bash
+node tools/encrypt-photos.mjs "/路径/照片1.jpg=说明1" "/路径/照片2.jpg=说明2" "/路径/照片3.jpg=说明3"
+```
+
+会让你输两遍新密码。也可以用环境变量 `PHOTO_PASSWORD` 传密码（适合脚本里用），但不要把密码直接写在命令行参数里。
+换密码后，之前记住旧密码的设备打开时会发现密钥不对，自动回到锁着的状态，输入新密码即可。
+
+### 不加密的照片（不推荐公开仓库用）
+
+`js/config.js` 的 `photos` 列表仍然可以登记普通图片，但它们会被所有人看到，而且 `.gitignore` 会挡住 `photos/` 下的图片文件。家人照片请用上面的加密方式。
 
 ## 换主题
 
@@ -146,6 +180,7 @@ python3 -m http.server 8000
 - 大树布局：1920×1080、1600×900、1280×720、1440×900 下聚拢的树高占屏幕 75–80%，标题、左右按钮列和底部说明都不和树重叠，并截图 `big-tree-gathered-16x9.jpg`；
 - 音乐律动：假麦克风播放测试节拍（120 BPM 底鼓 + 铃声，脚本自己合成），检查检测到重拍、画面平均亮度明显变高；摄像头手势识别时同时开麦克风；麦克风被拒绝时有中文提示；
 - 内置音乐：默认不自动播放，点按钮后播放、音量 0.5、律动跟着音乐变亮、可以暂停；
+- 加密照片：用**测试密码**把测试图片 `tests/media/fist.jpg` 加密，拦截请求替换掉 `photos/enc/`（不碰真实照片），检查：输错密码有温和提示、输对能解出和原图一模一样的字节并显示成卡片、localStorage 里没有密码、刷新后自动解锁、锁上后清掉密钥、在密码框打字不触发快捷键；
 - 控制台没有报错。
 
 说明：有的 macOS 环境里（运行测试的程序没有系统麦克风权限），Chrome 的假麦克风 `getUserMedia` 会一直卡住不返回。测试脚本这时会等 3 秒，然后改用页面里合成的同款节拍音频流（拒绝测试则模拟 `NotAllowedError`），后面的 Web Audio 分析链路照样完整测到。日志里会写明用的是 `chrome-fake-device` 还是 `synthetic`。
@@ -164,6 +199,7 @@ LAN_IP=$(ipconfig getifaddr en0) NODE_PATH=/tmp/pw/node_modules node tests/e2e.m
 - 摄像头画面只交给本机浏览器里的 MediaPipe（WebAssembly）识别手部关键点，不录制、不保存，也不发到任何服务器。
 - 麦克风（只有点了 🎵 才会打开）的声音只交给本机浏览器的 Web Audio 分析器算音量和低音，不录音、不保存、不上传，也不会从喇叭放出来。
 - 页面不加载任何第三方统计或 CDN，所有依赖都在仓库里。
+- 全家福照片只以加密形式放在仓库里，解密只在本机浏览器里进行；密码和照片都不会发到任何服务器。
 - 右上角的小窗预览只在本机屏幕上显示，可以用 **🪟 小窗** 按钮关掉。
 
 ## 第三方组件
