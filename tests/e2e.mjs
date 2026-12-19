@@ -1,4 +1,5 @@
 // 自动化验收：用 Chrome 的"假摄像头"把手势视频喂给页面，检查三种手势、退化模式、控制台报错，并截图。
+// 还检查：大树布局（16:9 下树高约 78%，不被标题和按钮挡住）、音乐律动（假麦克风 / 内置音乐让粒子变亮）。
 //
 // 准备：
 //   python3 tests/make_gesture_video.py          # 生成 /tmp/xmas-gestures.y4m
@@ -18,7 +19,62 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'screenshots');
 const BASE = process.env.BASE_URL || 'http://localhost:8765/';
 const Y4M = process.env.Y4M || '/tmp/xmas-gestures.y4m';
+const BEAT_WAV = '/tmp/xmas-beat.wav';
 fs.mkdirSync(OUT, { recursive: true });
+
+// 生成一段 120 BPM 的测试节拍（底鼓 + 铃声），给 Chrome 的假麦克风用。自己合成，没有版权问题。
+function makeBeatWav(file, secs = 30, rate = 48000) {
+  const n = secs * rate, data = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, beatT = t % 0.5, bar = Math.floor(t / 0.5);
+    // 底鼓：55Hz 往下扫的衰减正弦
+    let v = Math.sin(2 * Math.PI * (50 * beatT + 60 * (1 - Math.exp(-beatT * 30)) / 30)) * Math.exp(-beatT * 9) * 0.8;
+    // 铃声：反拍上的高音
+    const offT = (t + 0.25) % 0.5;
+    v += Math.sin(2 * Math.PI * [1568, 1760, 1976, 2093][bar % 4] * offT) * Math.exp(-offT * 14) * 0.18;
+    data.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * 32767))), i * 2);
+  }
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8); h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  fs.writeFileSync(file, Buffer.concat([h, data]));
+}
+makeBeatWav(BEAT_WAV);
+
+// 后备麦克风：有的 macOS 环境里（宿主程序没有系统麦克风权限）Chrome 的假麦克风 getUserMedia 会一直卡住不返回。
+// 这时等 3 秒后改用页面里合成的同款节拍 MediaStream（或者按 mode='deny' 模拟用户拒绝），
+// 让后面的 Web Audio 分析链路照样被完整测到。实际用了哪种会写进日志（window.__fakeMicUsed）。
+function micFallbackScript(mode) {
+  return `(() => {
+    const md = navigator.mediaDevices; if (!md) return;
+    const real = md.getUserMedia.bind(md);
+    function synth(ctx) {
+      const rate = ctx.sampleRate, n = rate * 8;
+      const buf = ctx.createBuffer(1, n, rate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) {
+        const t = i / rate, bt = t % 0.5, bar = Math.floor(t / 0.5), ot = (t + 0.25) % 0.5;
+        d[i] = Math.sin(2 * Math.PI * (50 * bt + 60 * (1 - Math.exp(-bt * 30)) / 30)) * Math.exp(-bt * 9) * 0.8
+             + Math.sin(2 * Math.PI * [1568, 1760, 1976, 2093][bar % 4] * ot) * Math.exp(-ot * 14) * 0.18;
+      }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const dst = ctx.createMediaStreamDestination(); src.connect(dst); src.start(); ctx.resume();
+      return dst.stream;
+    }
+    md.getUserMedia = (c) => {
+      if (!c || !c.audio || c.video) return real(c);
+      // 在点击的同一时刻建好 AudioContext，不然 3 秒后再建可能因为没有用户手势而一直是暂停状态
+      const ctx = '${mode}' === 'deny' ? null : new AudioContext();
+      return Promise.race([
+        real(c).then((s) => { window.__fakeMicUsed = 'chrome-fake-device'; return s; }),
+        new Promise((res, rej) => setTimeout(() => {
+          window.__fakeMicUsed = '${mode}';
+          if ('${mode}' === 'deny') rej(new DOMException('Permission denied', 'NotAllowedError')); else res(synth(ctx));
+        }, 3000)),
+      ]);
+    };
+  })();`;
+}
 
 const log = [];
 const results = [];
@@ -49,8 +105,28 @@ function attachConsole(page, tag) {
 
 const getApp = (page) => page.evaluate(() => {
   const a = window.__xmas;
-  return { mode: a.mode, state: a.state, mix: a.scene.mix, rot: a.scene.group.rotation.y, events: a.events, stats: a.stats, lastFrame: a.lastFrame, errors: a.errors, fallbackReason: a.fallbackReason, theme: a.theme };
+  return { mode: a.mode, state: a.state, mix: a.scene.mix, rot: a.scene.group.rotation.y, events: a.events, stats: a.stats, lastFrame: a.lastFrame, errors: a.errors, fallbackReason: a.fallbackReason, theme: a.theme, audio: { ...a.audio } };
 });
+
+// 律动采样：一段时间内的平均画面亮度、uLevel / uBeat 的最大值、节拍数
+async function sampleMusic(page, ms = 2500) {
+  return page.evaluate(async (ms) => {
+    const sc = window.__xmas.scene, u = sc.treeMat.uniforms;
+    // 照片卡片会改变画面亮度，采样期间先关掉
+    sc.spawnCard = () => {};
+    for (const c of sc.cards) c.t = c.dur;
+    await new Promise((r) => setTimeout(r, 300));
+    let bright = 0, n = 0, maxLevel = 0, maxBeat = 0, sumLevel = 0;
+    const t0 = performance.now();
+    while (performance.now() - t0 < ms) {
+      await new Promise((r) => requestAnimationFrame(r));
+      bright += sc.measureBrightness(); n++;
+      maxLevel = Math.max(maxLevel, u.uLevel.value); maxBeat = Math.max(maxBeat, u.uBeat.value); sumLevel += u.uLevel.value;
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    return { brightness: +(bright / n).toFixed(2), maxLevel: +maxLevel.toFixed(2), avgLevel: +(sumLevel / n).toFixed(2), maxBeat: +maxBeat.toFixed(2), samples: n, beats: window.__xmas.audio.beats };
+  }, ms);
+}
 
 async function waitFor(page, pred, timeout, step = 200) {
   const t0 = Date.now();
@@ -66,13 +142,20 @@ async function waitFor(page, pred, timeout, step = 200) {
 async function testCamera(label, url, browserArgs) {
   note(`\n=== ${label} ===`);
   const browser = await launch(browserArgs);
-  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, permissions: ['camera'] });
+  const withMic = browserArgs.some((a) => a.startsWith('--use-file-for-fake-audio-capture'));
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, permissions: withMic ? ['camera', 'microphone'] : ['camera'] });
+  if (withMic) await ctx.addInitScript(micFallbackScript('synthetic'));
   const page = await ctx.newPage();
   const errs = attachConsole(page, label);
   await page.goto(url);
   const started = await waitFor(page, (a) => a.mode === 'camera' || a.mode === 'fallback', 30000);
   check(`${label}: 摄像头/视频输入启动`, started && started.mode === 'camera', started ? `mode=${started.mode} ${started.fallbackReason || ''}` : 'timeout');
   if (!started || started.mode !== 'camera') { await browser.close(); return; }
+  if (withMic) { // 手势识别和麦克风律动同时开
+    await page.click('#btnMic');
+    const m = await waitFor(page, (a) => a.audio.mic, 8000);
+    check(`${label}: 摄像头开着时也能打开麦克风律动`, !!m, '麦克风来源：' + await page.evaluate(() => window.__fakeMicUsed));
+  }
 
   await page.waitForTimeout(1200);
   const statsText = await page.evaluate(() => { const el = document.getElementById('stats'); return getComputedStyle(el).display !== 'none' ? el.textContent : ''; });
@@ -116,6 +199,10 @@ async function testCamera(label, url, browserArgs) {
   check(`${label}: 张开手掌 → 散开`, seen.open && a.events.some((e) => e.type === 'state' && e.state === 'scattered' && e.source === 'gesture'));
   check(`${label}: 握拳 → 聚拢`, seen.fist && a.events.some((e) => e.type === 'state' && e.state === 'gathered' && e.source === 'gesture'));
   check(`${label}: 左右挥手 → 旋转`, seen.wave, a.events.filter((e) => e.type === 'wave').map((e) => e.direction).join(','));
+  if (withMic) {
+    const m = await sampleMusic(page, 2000);
+    check(`${label}: 手势识别期间麦克风律动仍在工作`, a.audio.mic && m.beats > 3 && m.maxLevel > 0.3, JSON.stringify(m));
+  }
   check(`${label}: 无控制台报错`, errs.length === 0 && a.errors.length === 0, [...errs, ...a.errors].join(' | '));
   await browser.close();
 }
@@ -126,6 +213,7 @@ async function testFallback() {
   note(`\n=== ${label} ===`);
   const browser = await launch(['--deny-permission-prompts']);
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, hasTouch: false });
+  await ctx.addInitScript(micFallbackScript('deny'));
   const page = await ctx.newPage();
   const errs = attachConsole(page, label);
   await page.goto(BASE);
@@ -169,10 +257,18 @@ async function testFallback() {
   const t1 = await waitFor(tpage, (a) => a.state === 'scattered', 4000);
   check(`${label}: 触屏轻触 → 散开`, !!t1);
 
+  // 麦克风被拒绝：中文提示，其他功能不受影响
+  await page.click('#btnMic');
+  await waitFor(page, (a) => a.events.some((e) => e.type === 'mic'), 8000);
+  const micToast = await page.textContent('#toast');
+  const am = await getApp(page);
+  check(`${label}: 麦克风被拒绝时显示中文提示`, !am.audio.mic && /麦克风/.test(micToast), micToast + '（拒绝来源：' + await page.evaluate(() => window.__fakeMicUsed || 'chrome') + '）');
+  await page.screenshot({ quality: 85, path: path.join(OUT, 'mic-denied-toast.jpg') });
+
   // 按钮
   await page.click('#btnToggle');
   const b1 = await waitFor(page, (a) => a.state === 'scattered', 3000);
-  check(`${label}: 大按钮切换`, !!b1);
+  check(`${label}: 大按钮切换（麦克风被拒后仍可用）`, !!b1);
   check(`${label}: 无控制台报错`, errs.length === 0, errs.join(' | '));
   await browser.close();
 }
@@ -218,13 +314,121 @@ async function testInsecure() {
   await browser.close();
 }
 
+// ---------- 5. 大树布局：16:9 下树高约 75–80%，不被标题和按钮挡住 ----------
+async function testLayout() {
+  const label = '大树布局';
+  note(`\n=== ${label} ===`);
+  const browser = await launch([]);
+  for (const [w, h] of [[1920, 1080], [1600, 900], [1280, 720], [1440, 900]]) {
+    const page = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage();
+    const errs = attachConsole(page, label);
+    await page.goto(BASE + '?nocam=1');
+    await waitFor(page, (a) => a.mode === 'fallback', 10000);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(2500);
+    const r = await page.evaluate(() => {
+      const b = window.__xmas.scene.treeScreenBox();
+      const rect = (sel) => { const e = document.querySelector(sel).getBoundingClientRect(); return { l: e.left / innerWidth, t: e.top / innerHeight, r: e.right / innerWidth, b: e.bottom / innerHeight }; };
+      return { box: b, title: rect('#titleText'), left: rect('.left'), buttons: rect('.buttons'), privacy: rect('.privacy') };
+    });
+    const f = (x) => (x * 100).toFixed(1) + '%';
+    const { box } = r;
+    check(`${label} ${w}×${h}: 聚拢时树高占屏幕 75–80%`, box.height >= 0.75 && box.height <= 0.80, `树 ${f(box.top)} → ${f(box.bottom)}，高 ${f(box.height)}`);
+    const clear = r.title.b <= box.top + 0.005 && r.left.r <= box.left && r.buttons.l >= box.right && r.privacy.t >= box.bottom;
+    check(`${label} ${w}×${h}: 标题、按钮、说明文字不挡树`, clear,
+      `标题底 ${f(r.title.b)}，左列右沿 ${f(r.left.r)}，右列左沿 ${f(r.buttons.l)}，树左右 ${f(box.left)}–${f(box.right)}，底部说明顶 ${f(r.privacy.t)}`);
+    if (w === 1920) {
+      await page.evaluate(() => document.getElementById('toast').classList.add('hidden'));
+      const shot = path.join(OUT, 'big-tree-gathered-16x9.jpg');
+      await page.screenshot({ quality: 90, path: shot });
+      note(`  截图（16:9 聚拢大树）：${path.relative(process.cwd(), shot)}`);
+    }
+    check(`${label} ${w}×${h}: 无控制台报错`, errs.length === 0, errs.join(' | '));
+    await page.close();
+  }
+  await browser.close();
+}
+
+// ---------- 6. 音乐律动：假麦克风播放测试节拍 ----------
+async function testMicReactive() {
+  const label = '音乐律动（假麦克风）';
+  note(`\n=== ${label} ===`);
+  const browser = await launch(['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${BEAT_WAV}`]);
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, permissions: ['microphone'] });
+  await ctx.addInitScript(micFallbackScript('synthetic'));
+  const page = await ctx.newPage();
+  const errs = attachConsole(page, label);
+  await page.goto(BASE + '?nocam=1');
+  await waitFor(page, (a) => a.mode === 'fallback', 10000);
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => document.getElementById('toast').classList.add('hidden'));
+  const off = await sampleMusic(page);
+  await page.click('#btnMic');
+  const m = await waitFor(page, (a) => a.audio.mic, 8000);
+  check(`${label}: 点“🎵 跟着音乐动”后麦克风打开`, !!m, (await page.textContent('#btnMic')) + '，麦克风来源：' + await page.evaluate(() => window.__fakeMicUsed));
+  await page.waitForTimeout(1500);
+  const on = await sampleMusic(page);
+  note(`  不开律动：${JSON.stringify(off)}\n  开律动：  ${JSON.stringify(on)}`);
+  check(`${label}: 检测到低音重拍`, on.beats >= 3 && on.maxBeat > 0.8, `beats=${on.beats}`);
+  check(`${label}: 粒子随音乐变亮`, on.brightness > off.brightness * 1.08 && on.avgLevel > 0.2, `平均亮度 ${off.brightness} → ${on.brightness}（+${((on.brightness / off.brightness - 1) * 100).toFixed(1)}%）`);
+  // 等一个重拍截图：树顶雪花闪一下
+  await page.evaluate(() => new Promise((r) => { const t0 = performance.now(); const f = () => (window.__xmas.scene.music.beat > 0.85 || performance.now() - t0 > 5000 ? r() : requestAnimationFrame(f)); f(); }));
+  const shot = path.join(OUT, 'music-mic-beat.jpg');
+  await page.screenshot({ quality: 85, path: shot });
+  note(`  截图（重拍瞬间）：${path.relative(process.cwd(), shot)}`);
+  await page.click('#btnMic');
+  const stopped = await waitFor(page, (a) => !a.audio.mic, 3000);
+  check(`${label}: 再点一次关闭麦克风`, !!stopped);
+  check(`${label}: 无控制台报错`, errs.length === 0, errs.join(' | '));
+  await browser.close();
+}
+
+// ---------- 7. 内置音乐：点按钮才播放，律动跟着音乐 ----------
+async function testBuiltinMusic() {
+  const label = '内置音乐';
+  note(`\n=== ${label} ===`);
+  const browser = await launch([]);
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const page = await ctx.newPage();
+  const errs = attachConsole(page, label);
+  await page.goto(BASE + '?nocam=1');
+  await waitFor(page, (a) => a.mode === 'fallback', 10000);
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => document.getElementById('toast').classList.add('hidden'));
+  const pre = await page.evaluate(() => ({ paused: document.getElementById('bgm').paused, autoplay: document.getElementById('bgm').autoplay }));
+  check(`${label}: 默认不自动播放`, pre.paused && !pre.autoplay);
+  const off = await sampleMusic(page);
+  await page.click('#btnMusic');
+  const p = await waitFor(page, (a) => a.audio.music, 8000);
+  await page.waitForTimeout(2500);
+  const st = await page.evaluate(() => { const a = document.getElementById('bgm'); return { t: +a.currentTime.toFixed(1), volume: a.volume, paused: a.paused, mic: window.__xmas.audio.mic, btn: document.getElementById('btnMusic').textContent }; });
+  check(`${label}: 点“🔔 播放音乐”后开始播放、音量适中`, !!p && !st.paused && st.t > 1 && st.volume <= 0.6, JSON.stringify(st));
+  check(`${label}: 律动不需要麦克风`, !st.mic);
+  const on = await sampleMusic(page, 4000);
+  note(`  不放音乐：${JSON.stringify(off)}\n  放音乐：  ${JSON.stringify(on)}`);
+  check(`${label}: 粒子随内置音乐变亮`, on.brightness > off.brightness * 1.08 && on.avgLevel > 0.2, `平均亮度 ${off.brightness} → ${on.brightness}（+${((on.brightness / off.brightness - 1) * 100).toFixed(1)}%）`);
+  check(`${label}: 检测到节拍`, on.beats >= 2, `beats=${on.beats}`);
+  const shot = path.join(OUT, 'music-builtin-playing.jpg');
+  await page.screenshot({ quality: 85, path: shot });
+  note(`  截图（内置音乐播放中）：${path.relative(process.cwd(), shot)}`);
+  await page.click('#btnMusic');
+  await page.waitForTimeout(300);
+  const paused = await page.evaluate(() => document.getElementById('bgm').paused);
+  check(`${label}: 可以暂停`, paused);
+  check(`${label}: 无控制台报错`, errs.length === 0, errs.join(' | '));
+  await browser.close();
+}
+
 if (!fs.existsSync(Y4M)) { console.error(`缺少 ${Y4M}，先运行 python3 tests/make_gesture_video.py`); process.exit(1); }
 await testCamera('假摄像头（Chrome fake device 播放手势视频）', BASE + '?debug=1',
-  ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${Y4M}`]);
+  ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${Y4M}`, `--use-file-for-fake-audio-capture=${BEAT_WAV}`]);
 await testCamera('视频文件直接喂给识别模块（?video=）', BASE + '?debug=1&video=tests/media/gestures.mp4', ['--autoplay-policy=no-user-gesture-required']);
 await testFallback();
 await testThemeNeutral();
 await testInsecure();
+await testLayout();
+await testMicReactive();
+await testBuiltinMusic();
 
 const failed = results.filter((r) => !r.ok);
 note(`\n结果：${results.length - failed.length}/${results.length} 通过`);

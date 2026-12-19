@@ -61,7 +61,9 @@ attribute vec3 aColor;
 attribute float aSize;
 attribute float aSeed;
 attribute float aShape;
+attribute float aTop;   // 1 = 树顶雪花
 uniform float uTime, uPhase, uMix, uPixelRatio, uSizeScale, uWind, uFlash, uSpin;
+uniform float uLevel, uBass, uBeat, uTw;  // 音乐律动：音量、低音、重拍包络、闪烁相位
 varying vec3 vColor;
 varying float vAlpha, vShape, vRot, vFlash;
 void main(){
@@ -78,7 +80,10 @@ void main(){
     float ang = uPhase * 0.12 / (0.4 + length(s.xz) * 0.08);
     s.xz = vec2(cos(ang) * s.x - sin(ang) * s.z, sin(ang) * s.x + cos(ang) * s.z);
   }
-  vec3 p = mix(aTree, s, m);
+  // 律动：树跟着低音轻微脉动（水平方向胀缩一点）
+  vec3 tp = aTree;
+  tp.xz *= 1.0 + (0.03 * uBass + 0.035 * uBeat) * (1.0 - aTop);
+  vec3 p = mix(tp, s, m);
   // 炸开时向外冲一下
   vec3 dir = normalize(s - aTree + 0.0001);
   p += dir * sin(m * 3.14159) * 1.6;
@@ -87,13 +92,16 @@ void main(){
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float flash = uFlash * (1.0 - m);
-  gl_PointSize = aSize * uSizeScale * uPixelRatio * (1.0 + flash * 0.8) * (1.0 - 0.15 * m) * (220.0 / -mv.z);
-  float tw = 0.65 + 0.35 * sin(uTime * (1.5 + aSeed * 3.0) + aSeed * 100.0);
+  float topBeat = aTop * uBeat;                     // 低音重拍时树顶雪花闪一下
+  float music = (1.0 + 0.1 * uLevel + 0.12 * uBeat * (1.0 - aTop)) * (1.0 + topBeat * 0.45);
+  gl_PointSize = aSize * uSizeScale * uPixelRatio * (1.0 + flash * 0.8) * (1.0 - 0.15 * m) * music * (220.0 / -mv.z);
+  // uTw 随音量加快，闪烁幅度也随音量加深
+  float tw = 0.65 + (0.35 + 0.15 * uLevel) * sin(uTw * (1.5 + aSeed * 3.0) + aSeed * 100.0);
   vColor = aColor;
-  vAlpha = tw * (1.0 - 0.1 * m);
+  vAlpha = tw * (1.0 - 0.1 * m) * (1.0 + 0.3 * uLevel + 0.3 * uBeat);
   vShape = aShape;
   vRot = uSpin * (uTime * (0.3 + aSeed) + aSeed * 20.0);
-  vFlash = flash;
+  vFlash = max(flash, topBeat * 0.9);
 }`;
 
 const TREE_FRAG = /* glsl */`
@@ -114,7 +122,7 @@ void main(){
 const SNOW_VERT = /* glsl */`
 attribute vec3 aPos;
 attribute float aSeed;
-uniform float uTime, uPixelRatio, uSpeed, uWind;
+uniform float uTime, uPixelRatio, uSpeed, uWind, uLevel, uBeat;
 varying float vAlpha, vRot;
 void main(){
   vec3 p = aPos;
@@ -125,7 +133,7 @@ void main(){
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = (0.5 + aSeed * 1.5) * uPixelRatio * (220.0 / -mv.z);
-  vAlpha = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (2.0 + aSeed * 4.0) + aSeed * 90.0), 3.0);
+  vAlpha = (0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (2.0 + aSeed * 4.0) + aSeed * 90.0), 3.0)) * (1.0 + 0.6 * uLevel + 0.5 * uBeat);
   vRot = uTime * (aSeed - 0.5) * 2.0;
 }`;
 
@@ -281,7 +289,7 @@ export class XmasScene {
 
     const N = this.maxCount;
     const aTree = new Float32Array(N * 3), aScatter = new Float32Array(N * 3), aColor = new Float32Array(N * 3);
-    const aSize = new Float32Array(N), aSeed = new Float32Array(N), aShape = new Float32Array(N);
+    const aSize = new Float32Array(N), aSeed = new Float32Array(N), aShape = new Float32Array(N), aTop = new Float32Array(N);
     const blizzard = this.theme.scatter.style === 'blizzard';
     const tmp = new THREE.Color();
     const ornaments = [];
@@ -322,6 +330,14 @@ export class XmasScene {
       set(i++, new THREE.Vector3(Math.cos(a) * r, topY + Math.sin(a) * r, (Math.random() - 0.5) * 0.2), { color: star.color, shape: 'sparkle' }, 0.8 + Math.random());
     }
     this.fixedCount = i;
+    aTop.fill(1, 0, i);
+    // 用来让相机把整棵树放进画面的轮廓点（树顶、底部一圈、树干底）
+    this._fitPts = [new THREE.Vector3(0, topY + 0.75, 0)];
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * Math.PI * 2, R = TREE_R * 1.02 + 0.1;
+      this._fitPts.push(new THREE.Vector3(Math.cos(a) * R, TREE_Y0 - 0.1, Math.sin(a) * R));
+      this._fitPts.push(new THREE.Vector3(Math.cos(a) * 0.45, TREE_Y0 - 1.2, Math.sin(a) * 0.45));
+    }
 
     for (; i < N; i++) {
       const r = Math.random();
@@ -360,6 +376,7 @@ export class XmasScene {
     g.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
     g.setAttribute('aSeed', new THREE.BufferAttribute(aSeed, 1));
     g.setAttribute('aShape', new THREE.BufferAttribute(aShape, 1));
+    g.setAttribute('aTop', new THREE.BufferAttribute(aTop, 1));
     g.setDrawRange(0, this.count);
     this.treeGeo = g;
     const flash = this.theme.gatherFlash;
@@ -370,6 +387,7 @@ export class XmasScene {
         uTime: { value: 0 }, uPhase: { value: 0 }, uMix: { value: 0 }, uPixelRatio: { value: this.pixelRatio },
         uSizeScale: { value: th.sizeScale }, uWind: { value: this.theme.scatter.wind || 0 },
         uFlash: { value: 0 }, uSpin: { value: th.spin ? 1 : 0 }, uAlpha: { value: th.alpha },
+        uLevel: { value: 0 }, uBass: { value: 0 }, uBeat: { value: 0 }, uTw: { value: 0 },
         uFlashColor: { value: hexToVec3(flash ? flash.color : '#ffffff') },
       },
     });
@@ -397,6 +415,7 @@ export class XmasScene {
       vertexShader: SNOW_VERT, fragmentShader: SNOW_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 }, uPixelRatio: { value: this.pixelRatio }, uSpeed: { value: sn.speed }, uWind: { value: 0 },
+        uLevel: { value: 0 }, uBeat: { value: 0 },
         uColor: { value: hexToVec3(sn.color) }, uShape: { value: SHAPE_IDS[sn.shape] ?? 0 },
       },
     });
@@ -435,7 +454,9 @@ export class XmasScene {
     this.cards.push({
       mesh, tex, t: 0, dur: 7.5, side,
       from: mesh.position.clone(),
-      to: new THREE.Vector3(side * (6.5 + Math.random() * 2.5), startY * 0.3 + 1 + Math.random() * 2, 6 + Math.random() * 3),
+      // 终点按相机位置算：离相机 12–15 远，飘到树的两侧
+      to: new THREE.Vector3(side * (6.5 + Math.random() * 2.5), startY * 0.3 + 2.2 + Math.random() * 1.6 + this.camera.position.y - 0.6,
+        this.camera.position.z - 15 + Math.random() * 3),
       tilt: (Math.random() - 0.5) * 0.5,
     });
   }
@@ -444,11 +465,62 @@ export class XmasScene {
   _resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    // 横屏宽屏时让树完整显示：竖直视角随宽高比调整
-    this.camera.fov = w / h < 1 ? 68 : 50;
-    this.camera.updateProjectionMatrix();
+    this._fitCamera(w, h);
     this.skyMat.uniforms.uRes.value.set(w, h);
+  }
+
+  // 让聚拢的树占屏幕高度约 78%（横屏），竖屏时还要保证左右放得下。
+  // 移动相机远近（而不是改视角），这样粒子的像素大小跟着树一起变大，疏密不变。
+  _fitCamera(w, h) {
+    const aspect = w / h, portrait = aspect < 1;
+    const cam = this.camera;
+    cam.aspect = aspect;
+    cam.fov = portrait ? 60 : 50;
+    const target = portrait ? 0.6 : 0.78;          // 树高 / 屏幕高
+    const centerNdc = portrait ? 0.1 : 0.0;         // 竖屏稍微往上放，给底部按钮留地方
+    const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    let d = 21, cy = 0;
+    for (let it = 0; it < 40; it++) {
+      let top = -Infinity, bot = Infinity, xs = 0;
+      for (const p of this._fitPts) {
+        const dz = d - p.z;
+        const ny = (p.y - cy) / (dz * tanH);
+        top = Math.max(top, ny); bot = Math.min(bot, ny);
+        xs = Math.max(xs, Math.abs(p.x) / (dz * tanH * aspect));
+      }
+      const hFrac = (top - bot) / 2;
+      d *= Math.max(hFrac / target, xs / 0.92);
+      cy += ((top + bot) / 2 - centerNdc) * d * tanH;
+    }
+    cam.position.set(0, cy, d);
+    cam.lookAt(0, cy, 0);
+    cam.updateProjectionMatrix();
+    this.fit = { distance: +d.toFixed(2), centerY: +cy.toFixed(2), target };
+  }
+
+  // 测试用：把聚拢树的轮廓投影到屏幕，返回占屏幕的比例（0 = 顶，1 = 底）
+  treeScreenBox() {
+    const v = new THREE.Vector3();
+    let top = 1, bot = 0, left = 1, right = 0;
+    this.scene.updateMatrixWorld();
+    for (const p of this._fitPts) {
+      v.copy(p).applyMatrix4(this.group.matrixWorld).project(this.camera);
+      const sx = (v.x + 1) / 2, sy = (1 - v.y) / 2;
+      top = Math.min(top, sy); bot = Math.max(bot, sy); left = Math.min(left, sx); right = Math.max(right, sx);
+    }
+    return { top, bottom: bot, left, right, height: bot - top };
+  }
+
+  // 测试用：渲染一帧并读回像素，返回平均亮度（0–255）
+  measureBrightness() {
+    this.renderer.render(this.scene, this.camera);
+    const gl = this.renderer.getContext();
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    const buf = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let s = 0, n = 0;
+    for (let i = 0; i < buf.length; i += 4 * 7) { s += buf[i] * 0.2126 + buf[i + 1] * 0.7152 + buf[i + 2] * 0.0722; n++; }
+    return s / n;
   }
 
   _setPixelRatio(pr) {
@@ -520,6 +592,14 @@ export class XmasScene {
     const u = this.treeMat.uniforms;
     this.phase = (this.phase || 0) + dt;
     u.uTime.value = this.time; u.uPhase.value = this.phase; u.uMix.value = this.mix; u.uFlash.value = this.flash;
+    // 音乐律动
+    const au = this.audioSource ? this.audioSource.update() : null;
+    const lv = au ? au.level : 0, bt = au ? au.beat : 0;
+    u.uLevel.value = lv; u.uBass.value = au ? au.bass : 0; u.uBeat.value = bt;
+    this.twPhase = (this.twPhase || 0) + dt * (1 + lv * 2.2);
+    u.uTw.value = this.twPhase;
+    this.snowMat.uniforms.uLevel.value = lv; this.snowMat.uniforms.uBeat.value = bt;
+    this.music = { level: lv, beat: bt };
     this.snowMat.uniforms.uTime.value = this.time;
     if (this.theme.scatter.style === 'blizzard') this.snowMat.uniforms.uWind.value += this.mix * 2.0 * dt;
     this.skyMat.uniforms.uTime.value = this.time;

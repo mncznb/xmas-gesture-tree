@@ -23,8 +23,14 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
+  <audio id="bgm" src="assets/music/jingle-bells.mp3" preload="none" loop></audio>
+
   <div class="bottom">
     <div class="left">
+      <div class="music">
+        <button id="btnMic" class="btn btn-music" type="button">🎵 跟着音乐动</button>
+        <button id="btnMusic" class="btn btn-music" type="button">🔔 播放音乐</button>
+      </div>
       <div id="status" class="status">正在启动…</div>
       <div id="hint" class="hint"></div>
     </div>
@@ -36,7 +42,7 @@
     </div>
   </div>
 
-  <p class="privacy">🔒 摄像头画面只在本机浏览器里识别手势，不录制、不保存、不上传。</p>
+  <p class="privacy">🔒 摄像头画面和麦克风声音都只在本机浏览器里实时分析（识别手势、跟着音乐律动），不录制、不录音、不保存、不上传。</p>
 
   <noscript><p class="toast">请开启 JavaScript 后再打开本页面。</p></noscript>
   <script type="module" src="js/main.js"></script>

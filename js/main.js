@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { getTheme } from './themes.js';
 import { XmasScene } from './scene.js';
 import { GestureController, describeError, HAND_LINKS } from './gesture.js';
+import { AudioReactive, describeMicError } from './audio.js';
 
 // 网址参数：?theme=neutral  ?nocam=1（不用摄像头）  ?video=xxx.mp4（用视频代替摄像头，测试用）  ?debug=1
 const params = new URLSearchParams(location.search);
@@ -62,13 +63,14 @@ function showStatus() {
   let s = scene.scattered ? '✋ 散开' : '✊ 聚拢';
   if (lastWave && performance.now() - lastWave.t < 1200) s += lastWave.dir === 'right' ? ' · 👋 向右转' : ' · 👋 向左转';
   if (app.mode === 'camera' && !handPresent) s += ' · 把手放到摄像头前';
+  if (app.audio && (app.audio.mic || app.audio.music)) s += ' · 🎵';
   statusEl.textContent = s;
 }
 setInterval(showStatus, 400);
 function setHint() {
   hintEl.textContent = app.mode === 'camera'
-    ? '✋ 张开手掌 = 散开　✊ 握拳 = 聚拢　👋 左右挥手 = 旋转'
-    : '👆 点击屏幕 = 散开 / 聚拢　↔️ 拖动 = 旋转';
+    ? '✋ 张开手掌 = 散开\n✊ 握拳 = 聚拢\n👋 左右挥手 = 旋转'
+    : '👆 点击屏幕 = 散开 / 聚拢\n↔️ 拖动 = 旋转';
 }
 app.state = 'gathered';
 
@@ -125,6 +127,60 @@ function toggleFullscreen() {
 }
 document.addEventListener('fullscreenchange', () => {
   $('btnFull').textContent = document.fullscreenElement ? '⛶ 退出全屏' : '⛶ 全屏';
+});
+
+// ---------- 音乐律动 ----------
+// 🎵 麦克风：听车里正在放的音乐（只做频谱分析，不录音、不上传）
+// 🔔 内置音乐：assets/music/jingle-bells.mp3（公有领域，来源见 README），直接接分析器，不用麦克风
+const bgm = $('bgm');
+bgm.volume = CONFIG.musicVolume ?? 0.5;
+const audio = new AudioReactive(bgm);
+scene.audioSource = audio;
+app.audio = { mic: false, music: false, beats: 0 };
+audio.addEventListener('beat', () => { app.audio.beats = audio.beats; });
+function syncAudioUi() {
+  app.audio.mic = audio.micOn; app.audio.music = audio.musicOn;
+  $('btnMic').textContent = audio.micOn ? '🎵 律动：开' : '🎵 跟着音乐动';
+  $('btnMic').classList.toggle('on', audio.micOn);
+  $('btnMusic').textContent = audio.musicOn ? '⏸ 暂停音乐' : '🔔 播放音乐';
+  $('btnMusic').classList.toggle('on', audio.musicOn);
+  showStatus();
+}
+audio.addEventListener('change', syncAudioUi);
+bgm.addEventListener('pause', syncAudioUi);
+bgm.addEventListener('play', syncAudioUi);
+let micBusy = false;
+$('btnMic').addEventListener('click', async () => {
+  if (micBusy) return;
+  if (audio.micOn) { audio.stopMic(); logEvent('mic', { on: false }); toast('音乐律动已关闭', 2500); return; }
+  micBusy = true;
+  $('btnMic').textContent = '🎵 正在打开麦克风…';
+  const slow = setTimeout(() => toast('请在弹出的提示里允许使用麦克风（只用来分析音乐节拍，不录音）', 8000), 4000);
+  try {
+    await audio.startMic();
+    logEvent('mic', { on: true });
+    toast('🎵 正在听车里的音乐：放大声一点，雪花会跟着节拍闪（不录音、不上传）', 5000);
+  } catch (err) {
+    console.warn('[mic]', err);
+    logEvent('mic', { on: false, error: err.code || err.name || String(err) });
+    app.audio.micError = describeMicError(err);
+    toast(app.audio.micError, 8000);
+  }
+  clearTimeout(slow);
+  micBusy = false;
+  syncAudioUi();
+});
+$('btnMusic').addEventListener('click', async () => {
+  if (audio.musicOn) { audio.pauseMusic(); logEvent('music', { on: false }); return; }
+  try {
+    await audio.playMusic();
+    logEvent('music', { on: true });
+  } catch (err) {
+    console.warn('[music]', err);
+    logEvent('music', { on: false, error: err.name || String(err) });
+    toast('内置音乐播放失败了（' + (err.name || '未知原因') + '）', 6000);
+  }
+  syncAudioUi();
 });
 
 // ---------- 手势 ----------
@@ -331,6 +387,7 @@ statsEl.classList.toggle('hidden', !showStats);
 setInterval(() => {
   const st = scene.stats;
   app.stats = { ...st, detectMs: +gesture.stats.detectMs.toFixed(1), raw: gesture.stats.raw };
+  app.audio.beats = audio.beats;
   if (!showStats) return;
   statsEl.textContent = `${st.fps} fps · ${st.particles} 粒子` + `\n识别 ${gesture.stats.detectMs.toFixed(0)}ms ${gesture.stats.raw} ${(gesture.stats.score || 0).toFixed(2)} ${gesture.stats.delegate}`;
 }, 1000);

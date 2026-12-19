@@ -34,6 +34,9 @@ export const CONFIG = {
   // 低于这个帧率就自动减少粒子
   targetFps: 45,
 
+  // 内置背景音乐的音量（0–1）。点“🔔 播放音乐”才会播放，不会自动播放。
+  musicVolume: 0.5,
+
   // 手势识别：连续多少次识别结果一致才切换状态（越大越稳，越小越灵敏）
   gestureStableFrames: 3,
 };
