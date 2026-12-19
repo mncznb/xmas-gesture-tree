@@ -1,0 +1,546 @@
+// Three.js 场景：粒子树 / 散开、雪花、极光背景、照片卡片、自适应粒子数量。
+import * as THREE from '../vendor/three/three.module.min.js';
+import { SHAPE_IDS } from './themes.js';
+
+const TREE_H = 10;      // 树高
+const TREE_R = 4.2;     // 树底半径
+const TREE_Y0 = -5.6;   // 树底 y
+
+// ---------- 共用 shader 片段：粒子形状 ----------
+const SHAPE_GLSL = /* glsl */`
+float hexflake(vec2 p){
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  a = mod(a + 0.5235988, 1.0471976) - 0.5235988;     // 折叠到 60° 扇区
+  vec2 q = r * vec2(cos(a), sin(a));
+  q.y = abs(q.y);
+  float arm = abs(q.y) + max(q.x - 0.92, 0.0) * 3.0;  // 主枝
+  vec2 b = q - vec2(0.52, 0.0);                        // 侧枝
+  vec2 bd = vec2(0.5, 0.8660254);
+  float t = clamp(dot(b, bd), 0.0, 0.30);
+  float branch = length(b - bd * t);
+  vec2 b2 = q - vec2(0.25, 0.0);
+  float t2 = clamp(dot(b2, bd), 0.0, 0.16);
+  float branch2 = length(b2 - bd * t2);
+  float d = min(arm, min(branch, branch2));
+  float line = smoothstep(0.085, 0.02, d) * step(r, 1.0);
+  float core = smoothstep(0.22, 0.0, r);
+  return max(line, core * 0.9);
+}
+float crystal(vec2 p){
+  // 细长六边形冰晶，边缘亮、中间半透明，模拟折光
+  p.y *= 0.72;
+  vec2 k = vec2(-0.8660254, 0.5);
+  p = abs(p);
+  p -= 2.0 * min(dot(k, p), 0.0) * k;
+  float d = max(p.x * 0.8660254 + p.y * 0.5, p.y) - 0.62;
+  float fill = smoothstep(0.02, -0.04, d);
+  float edge = smoothstep(0.08, 0.0, abs(d + 0.04));
+  float facet = smoothstep(0.06, 0.0, abs(p.x - p.y * 0.3 - 0.12)) * fill * 0.6;
+  return fill * 0.28 + edge * 0.9 + facet;
+}
+float sparkle(vec2 p){
+  float r = length(p);
+  float s = 0.03 / (abs(p.x * p.y) * 6.0 + 0.03);
+  return clamp(s * smoothstep(1.0, 0.1, r) + smoothstep(0.3, 0.0, r), 0.0, 1.0);
+}
+float shapeAlpha(float shape, vec2 p){
+  if (shape < 0.5) { float r = length(p); return smoothstep(1.0, 0.0, r) * smoothstep(1.0, 0.6, r) + smoothstep(0.35, 0.0, r) * 0.5; }
+  if (shape < 1.5) return hexflake(p);
+  if (shape < 2.5) return crystal(p);
+  if (shape < 3.5) return step(max(abs(p.x), abs(p.y)), 0.7);
+  return sparkle(p);
+}
+vec2 rot2(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c*p.x - s*p.y, s*p.x + c*p.y); }
+`;
+
+const TREE_VERT = /* glsl */`
+attribute vec3 aTree;
+attribute vec3 aScatter;
+attribute vec3 aColor;
+attribute float aSize;
+attribute float aSeed;
+attribute float aShape;
+uniform float uTime, uPhase, uMix, uPixelRatio, uSizeScale, uWind, uFlash, uSpin;
+varying vec3 vColor;
+varying float vAlpha, vShape, vRot, vFlash;
+void main(){
+  // 每个粒子有自己的延迟，炸开/聚拢时有层次感
+  float m = clamp(uMix * 1.5 - aSeed * 0.5, 0.0, 1.0);
+  m = m * m * (3.0 - 2.0 * m);
+  // 散开目标点：暴风雪被风横向吹动并循环 / 星云缓慢旋涡（先算好目标点再插值，过渡时不会乱飞）
+  vec3 s = aScatter;
+  if (uWind > 0.0) {
+    s.x = mod(s.x + uPhase * uWind * (0.55 + aSeed) + 18.0, 36.0) - 18.0;
+    s.y += sin(uTime * 1.7 + aSeed * 50.0 + s.x * 0.3) * 0.6;
+    s.z += cos(uTime * 1.3 + aSeed * 30.0) * 0.4;
+  } else {
+    float ang = uPhase * 0.12 / (0.4 + length(s.xz) * 0.08);
+    s.xz = vec2(cos(ang) * s.x - sin(ang) * s.z, sin(ang) * s.x + cos(ang) * s.z);
+  }
+  vec3 p = mix(aTree, s, m);
+  // 炸开时向外冲一下
+  vec3 dir = normalize(s - aTree + 0.0001);
+  p += dir * sin(m * 3.14159) * 1.6;
+  // 树形时轻微呼吸闪动
+  p += vec3(sin(uTime * 0.9 + aSeed * 41.0), cos(uTime * 0.8 + aSeed * 29.0), sin(uTime * 0.7 + aSeed * 17.0)) * (0.025 + 0.12 * m);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float flash = uFlash * (1.0 - m);
+  gl_PointSize = aSize * uSizeScale * uPixelRatio * (1.0 + flash * 0.8) * (1.0 - 0.15 * m) * (220.0 / -mv.z);
+  float tw = 0.65 + 0.35 * sin(uTime * (1.5 + aSeed * 3.0) + aSeed * 100.0);
+  vColor = aColor;
+  vAlpha = tw * (1.0 - 0.1 * m);
+  vShape = aShape;
+  vRot = uSpin * (uTime * (0.3 + aSeed) + aSeed * 20.0);
+  vFlash = flash;
+}`;
+
+const TREE_FRAG = /* glsl */`
+uniform float uAlpha;
+uniform vec3 uFlashColor;
+varying vec3 vColor;
+varying float vAlpha, vShape, vRot, vFlash;
+${SHAPE_GLSL}
+void main(){
+  vec2 p = (gl_PointCoord - 0.5) * 2.0;
+  p = rot2(p, vRot);
+  float a = shapeAlpha(vShape, p);
+  if (a < 0.01) discard;
+  vec3 c = mix(vColor, uFlashColor, vFlash * 0.8);
+  gl_FragColor = vec4(c * (0.9 + vFlash), a * vAlpha * uAlpha);
+}`;
+
+const SNOW_VERT = /* glsl */`
+attribute vec3 aPos;
+attribute float aSeed;
+uniform float uTime, uPixelRatio, uSpeed, uWind;
+varying float vAlpha, vRot;
+void main(){
+  vec3 p = aPos;
+  float fall = uTime * uSpeed * (0.4 + aSeed * 0.8);
+  p.y = mod(p.y - fall + 15.0, 30.0) - 15.0;
+  p.x += sin(uTime * 0.5 + aSeed * 30.0) * 0.8 + uWind * (0.6 + aSeed);  // uWind 是累计的风偏移
+  p.x = mod(p.x + 22.0, 44.0) - 22.0;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = (0.5 + aSeed * 1.5) * uPixelRatio * (220.0 / -mv.z);
+  vAlpha = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (2.0 + aSeed * 4.0) + aSeed * 90.0), 3.0);
+  vRot = uTime * (aSeed - 0.5) * 2.0;
+}`;
+
+const SNOW_FRAG = /* glsl */`
+uniform vec3 uColor;
+uniform float uShape;
+varying float vAlpha, vRot;
+${SHAPE_GLSL}
+void main(){
+  vec2 p = rot2((gl_PointCoord - 0.5) * 2.0, vRot);
+  float a = shapeAlpha(uShape, p);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(uColor, a * vAlpha * 0.6);
+}`;
+
+const SKY_VERT = /* glsl */`
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
+
+const SKY_FRAG = /* glsl */`
+uniform float uTime, uAurora, uSpeed;
+uniform vec3 uSky0, uSky1, uSky2, uColA, uColB;
+uniform vec2 uRes;
+varying vec2 vUv;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1,0)), u.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), u.x), u.y);
+}
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+void main(){
+  vec2 uv = vUv;
+  vec3 col = mix(uSky2, uSky1, smoothstep(0.0, 0.45, uv.y));
+  col = mix(col, uSky0, smoothstep(0.45, 1.0, uv.y));
+  if (uAurora > 0.0) {
+    float t = uTime * uSpeed;
+    float aspect = uRes.x / max(uRes.y, 1.0);
+    vec2 p = vec2(uv.x * aspect, uv.y);
+    // 两条缓慢流动的极光带：下沿清晰、向上拉出帘子，整体左右蜿蜒
+    for (int k = 0; k < 2; k++) {
+      float fk = float(k);
+      float x = p.x + fk * 3.7;
+      float center = 0.60 + fk * 0.13
+        + 0.07 * sin(x * 2.1 + t * (2.5 + fk))
+        + 0.04 * sin(x * 5.3 - t * 3.1)
+        + 0.05 * (fbm(vec2(x * 1.1 + t * 2.0, fk * 7.0)) - 0.5);
+      float d = uv.y - center;                                   // >0 在带子上方
+      float lower = exp(-d * d * 900.0);                         // 明亮的下沿
+      float upper = step(0.0, d) * exp(-d * (6.0 + fk * 3.0));    // 向上逐渐淡出的帘子
+      float folds = fbm(vec2(x * 4.0 + center * 6.0 + t * 4.0, fk * 3.0));
+      folds = smoothstep(0.3, 0.8, folds);
+      float rays = 0.8 + 0.2 * sin(x * 45.0 + folds * 8.0);
+      float a = (lower * 0.9 + upper * 0.6) * (0.35 + 0.65 * folds) * rays;
+      vec3 c = mix(uColA, uColB, clamp(smoothstep(0.0, 0.16, d) + fk * 0.35, 0.0, 1.0));
+      col += c * a * uAurora * (0.7 - fk * 0.25);
+    }
+  }
+  // 轻微颗粒，防止色带
+  col += (hash(uv * uRes + uTime) - 0.5) * 0.012;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+function hexToVec3(hex) { const c = new THREE.Color(hex); return new THREE.Vector3(c.r, c.g, c.b); }
+
+function pickWeighted(list, r) {
+  let total = 0; for (const it of list) total += it.weight || 1;
+  let x = r * total;
+  for (const it of list) { x -= it.weight || 1; if (x <= 0) return it; }
+  return list[list.length - 1];
+}
+
+export class XmasScene {
+  constructor(canvas, theme, config) {
+    this.canvas = canvas;
+    this.theme = theme;
+    this.config = config;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
+    this.pixelRatio = this.maxPixelRatio;
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+    this.camera.position.set(0, 0.6, 21);
+    this.camera.lookAt(0, 0, 0);
+
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+
+    this.mix = 0;            // 0 = 树，1 = 散开（动画中的当前值）
+    this.mixTarget = 0;
+    this.rotVel = 0;         // 手势/拖动带来的转速
+    this.autoRotate = 0.12;  // 自转
+    this.flash = 0;
+    this.time = 0;
+    this.cards = [];
+    this.stats = { fps: 60, particles: 0, pixelRatio: this.pixelRatio, adjustments: 0 };
+
+    this._buildSky();
+    this._buildTree();
+    this._buildSnow();
+    this._resize();
+    window.addEventListener('resize', () => this._resize());
+    this._fpsAcc = { frames: 0, time: 0, goodSecs: 0 };
+    this._last = performance.now();
+    this._loop = this._loop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  // ---------- 构建 ----------
+  _buildSky() {
+    const bg = this.theme.background;
+    const au = bg.aurora;
+    this.skyMat = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, depthWrite: false, depthTest: false,
+      uniforms: {
+        uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+        uAurora: { value: au ? au.intensity : 0 }, uSpeed: { value: au ? au.speed : 0 },
+        uSky0: { value: hexToVec3(bg.sky[0]) }, uSky1: { value: hexToVec3(bg.sky[1]) }, uSky2: { value: hexToVec3(bg.sky[2]) },
+        uColA: { value: hexToVec3(au ? au.colorA : '#000') }, uColB: { value: hexToVec3(au ? au.colorB : '#000') },
+      },
+    });
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMat);
+    sky.frustumCulled = false;
+    sky.renderOrder = -10;
+    this.scene.add(sky);
+
+    // 远处静态星星
+    const n = bg.stars || 0;
+    if (n > 0) {
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const th = Math.random() * Math.PI * 2, y = Math.random() * 1.4 - 0.2;
+        pos[i * 3] = Math.cos(th) * 80; pos[i * 3 + 1] = y * 45; pos[i * 3 + 2] = -60 - Math.random() * 30;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const m = new THREE.PointsMaterial({ color: 0xcfe6ff, size: 0.35, transparent: true, opacity: 0.7, depthWrite: false });
+      const stars = new THREE.Points(g, m);
+      stars.renderOrder = -5;
+      this.scene.add(stars);
+    }
+  }
+
+  _buildTree() {
+    const cfg = this.config, th = this.theme.particles;
+    // 初始粒子数：按屏幕大小和 CPU 核数估计，之后按帧率自动调整
+    const cores = navigator.hardwareConcurrency || 4;
+    const px = window.innerWidth * window.innerHeight;
+    let start = cfg.maxParticles * Math.min(1, px / (1920 * 1080) + 0.25) * (cores >= 8 ? 1 : cores >= 4 ? 0.7 : 0.45);
+    this.maxCount = cfg.maxParticles;
+    this.count = Math.round(Math.max(cfg.minParticles, Math.min(cfg.maxParticles, start)));
+
+    const N = this.maxCount;
+    const aTree = new Float32Array(N * 3), aScatter = new Float32Array(N * 3), aColor = new Float32Array(N * 3);
+    const aSize = new Float32Array(N), aSeed = new Float32Array(N), aShape = new Float32Array(N);
+    const blizzard = this.theme.scatter.style === 'blizzard';
+    const tmp = new THREE.Color();
+    const ornaments = [];
+    for (let k = 0; k < 46; k++) {
+      const t = Math.pow(Math.random(), 0.8) * 0.88;
+      const ang = Math.random() * Math.PI * 2, r = TREE_R * (1 - t) * 0.95;
+      ornaments.push(new THREE.Vector3(Math.cos(ang) * r, TREE_Y0 + t * TREE_H, Math.sin(ang) * r));
+    }
+    const topY = TREE_Y0 + TREE_H + 0.35;
+
+    const set = (i, tree, def, size) => {
+      aTree.set([tree.x, tree.y, tree.z], i * 3);
+      tmp.set(def.color);
+      aColor.set([tmp.r, tmp.g, tmp.b], i * 3);
+      aShape[i] = SHAPE_IDS[def.shape] ?? 0;
+      aSize[i] = size;
+      aSeed[i] = Math.random();
+      // 散开位置
+      let s;
+      if (blizzard) {
+        s = new THREE.Vector3((Math.random() - 0.5) * 36, (Math.random() - 0.5) * 22, (Math.random() - 0.5) * 18 - 2);
+      } else {
+        const arm = Math.floor(Math.random() * 3), d = 3 + Math.pow(Math.random(), 0.7) * 13;
+        const a = arm * 2.094 + d * 0.35 + (Math.random() - 0.5) * 0.9;
+        s = new THREE.Vector3(Math.cos(a) * d, (Math.random() - 0.5) * (6 - d * 0.2) + 0.5, Math.sin(a) * d);
+        if (Math.random() < 0.25) s.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 30);
+      }
+      aScatter.set([s.x, s.y, s.z], i * 3);
+    };
+
+    // 树顶的冷光雪花放在最前面，减粒子时也不会被去掉
+    const star = th.topStar;
+    let i = 0;
+    set(i++, new THREE.Vector3(0, topY, 0), star, star.size * 2.2);
+    set(i++, new THREE.Vector3(0, topY, 0.01), { color: star.glow, shape: 'circle' }, star.size * 3.4);
+    for (let k = 0; k < 40; k++) {
+      const a = (k / 40) * Math.PI * 2, r = 0.25 + Math.random() * 0.45;
+      set(i++, new THREE.Vector3(Math.cos(a) * r, topY + Math.sin(a) * r, (Math.random() - 0.5) * 0.2), { color: star.color, shape: 'sparkle' }, 0.8 + Math.random());
+    }
+    this.fixedCount = i;
+
+    for (; i < N; i++) {
+      const r = Math.random();
+      let tree, def, size;
+      if (r < 0.80) { // 树身：分层的圆锥，粒子偏向表面
+        const t = 1 - Math.sqrt(Math.random()) * 0.98; // 越往下越多，表面密度均匀
+        const tier = (t * 7) % 1;
+        const rad = TREE_R * (1 - t) * (0.72 + 0.28 * (1 - tier)) * Math.pow(Math.random(), 0.32);
+        const a = Math.random() * Math.PI * 2;
+        tree = new THREE.Vector3(Math.cos(a) * rad, TREE_Y0 + t * TREE_H - tier * 0.35, Math.sin(a) * rad);
+        def = pickWeighted(th.body, Math.random()); size = 0.45 + Math.random() * 0.85;
+      } else if (r < 0.90) { // 螺旋光带
+        const t = Math.random();
+        const a = t * Math.PI * 2 * 5.5;
+        const rad = TREE_R * (1 - t) * 1.02 + 0.06;
+        tree = new THREE.Vector3(Math.cos(a) * rad, TREE_Y0 + t * TREE_H, Math.sin(a) * rad);
+        def = pickWeighted(th.garland, Math.random()); size = 0.45 + Math.random() * 0.5;
+      } else if (r < 0.97) { // 挂饰
+        const o = ornaments[Math.floor(Math.random() * ornaments.length)];
+        const v = new THREE.Vector3().randomDirection().multiplyScalar(Math.random() * 0.22);
+        tree = o.clone().add(v);
+        def = pickWeighted(th.ornament, Math.random()); size = 0.8 + Math.random() * 0.9;
+      } else { // 树干
+        const a = Math.random() * Math.PI * 2, rad = Math.random() * 0.45;
+        tree = new THREE.Vector3(Math.cos(a) * rad, TREE_Y0 - Math.random() * 1.2, Math.sin(a) * rad);
+        def = pickWeighted(th.trunk, Math.random()); size = 0.5 + Math.random() * 0.6;
+      }
+      set(i, tree, def, size);
+    }
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(aTree, 3)); // 仅用于包围盒
+    g.setAttribute('aTree', new THREE.BufferAttribute(aTree, 3));
+    g.setAttribute('aScatter', new THREE.BufferAttribute(aScatter, 3));
+    g.setAttribute('aColor', new THREE.BufferAttribute(aColor, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(aSeed, 1));
+    g.setAttribute('aShape', new THREE.BufferAttribute(aShape, 1));
+    g.setDrawRange(0, this.count);
+    this.treeGeo = g;
+    const flash = this.theme.gatherFlash;
+    this.treeMat = new THREE.ShaderMaterial({
+      vertexShader: TREE_VERT, fragmentShader: TREE_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 }, uPhase: { value: 0 }, uMix: { value: 0 }, uPixelRatio: { value: this.pixelRatio },
+        uSizeScale: { value: th.sizeScale }, uWind: { value: this.theme.scatter.wind || 0 },
+        uFlash: { value: 0 }, uSpin: { value: th.spin ? 1 : 0 }, uAlpha: { value: th.alpha },
+        uFlashColor: { value: hexToVec3(flash ? flash.color : '#ffffff') },
+      },
+    });
+    this.points = new THREE.Points(g, this.treeMat);
+    this.points.frustumCulled = false;
+    this.group.add(this.points);
+    this.stats.particles = this.count;
+  }
+
+  _buildSnow() {
+    const sn = this.theme.snow;
+    const n = Math.round(1400 * sn.amount);
+    const pos = new Float32Array(n * 3), seed = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 44; pos[i * 3 + 1] = (Math.random() - 0.5) * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 24;
+      seed[i] = Math.random();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aPos', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    this.snowCount = n;
+    this.snowGeo = g;
+    this.snowMat = new THREE.ShaderMaterial({
+      vertexShader: SNOW_VERT, fragmentShader: SNOW_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 }, uPixelRatio: { value: this.pixelRatio }, uSpeed: { value: sn.speed }, uWind: { value: 0 },
+        uColor: { value: hexToVec3(sn.color) }, uShape: { value: SHAPE_IDS[sn.shape] ?? 0 },
+      },
+    });
+    const snow = new THREE.Points(g, this.snowMat);
+    snow.frustumCulled = false;
+    this.scene.add(snow);
+  }
+
+  // ---------- 对外接口 ----------
+  setScattered(on) {
+    const target = on ? 1 : 0;
+    if (target === this.mixTarget) return false;
+    this.mixTarget = target;
+    if (!on && this.theme.gatherFlash) this._pendingFlash = true;
+    return true;
+  }
+  get scattered() { return this.mixTarget === 1; }
+  addSpin(v) { this.rotVel = THREE.MathUtils.clamp(this.rotVel + v, -6, 6); }
+  setSpin(v) { this.rotVel = THREE.MathUtils.clamp(v, -6, 6); }
+
+  // 照片卡片：image 是已经画好的 canvas
+  spawnCard(canvas) {
+    if (this.cards.length >= 2) return;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const aspect = canvas.width / canvas.height;
+    const h = 4.2, w = h * aspect;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const startY = TREE_Y0 + 2 + Math.random() * 5;
+    mesh.position.set(side * 0.6, startY, 0.5);
+    mesh.scale.setScalar(0.05);
+    mesh.renderOrder = 5;
+    this.scene.add(mesh);
+    this.cards.push({
+      mesh, tex, t: 0, dur: 7.5, side,
+      from: mesh.position.clone(),
+      to: new THREE.Vector3(side * (6.5 + Math.random() * 2.5), startY * 0.3 + 1 + Math.random() * 2, 6 + Math.random() * 3),
+      tilt: (Math.random() - 0.5) * 0.5,
+    });
+  }
+
+  // ---------- 内部 ----------
+  _resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    // 横屏宽屏时让树完整显示：竖直视角随宽高比调整
+    this.camera.fov = w / h < 1 ? 68 : 50;
+    this.camera.updateProjectionMatrix();
+    this.skyMat.uniforms.uRes.value.set(w, h);
+  }
+
+  _setPixelRatio(pr) {
+    this.pixelRatio = pr;
+    this.renderer.setPixelRatio(pr);
+    this._resize();
+    this.treeMat.uniforms.uPixelRatio.value = pr;
+    this.snowMat.uniforms.uPixelRatio.value = pr;
+    this.stats.pixelRatio = pr;
+  }
+
+  _adapt(fps) {
+    const cfg = this.config;
+    const f = this._fpsAcc;
+    if (fps < cfg.targetFps) {
+      f.goodSecs = 0;
+      if (this.count > cfg.minParticles) {
+        this.count = Math.max(cfg.minParticles, Math.round(this.count * (fps < cfg.targetFps * 0.6 ? 0.6 : 0.78)));
+        this.treeGeo.setDrawRange(0, this.count);
+        this.snowGeo.setDrawRange(0, Math.round(this.snowCount * Math.max(0.35, this.count / this.maxCount)));
+        this.stats.adjustments++;
+      } else if (this.pixelRatio > 1) {
+        this._setPixelRatio(Math.max(1, this.pixelRatio - 0.25));
+        this.stats.adjustments++;
+      }
+    } else if (fps > 57) {
+      f.goodSecs++;
+      if (f.goodSecs >= 4) {
+        f.goodSecs = 0;
+        if (this.pixelRatio < this.maxPixelRatio && this.count >= this.maxCount * 0.5) {
+          this._setPixelRatio(Math.min(this.maxPixelRatio, this.pixelRatio + 0.25));
+        } else if (this.count < this.maxCount) {
+          this.count = Math.min(this.maxCount, Math.round(this.count * 1.15));
+          this.treeGeo.setDrawRange(0, this.count);
+          this.snowGeo.setDrawRange(0, Math.round(this.snowCount * Math.max(0.35, this.count / this.maxCount)));
+        }
+      }
+    } else f.goodSecs = 0;
+    this.stats.particles = this.count;
+  }
+
+  _loop(now) {
+    requestAnimationFrame(this._loop);
+    let dt = (now - this._last) / 1000;
+    this._last = now;
+    if (dt > 0.25) { dt = 0.016; } // 切到后台回来时不要跳
+    this.time += dt;
+
+    // 帧率统计 & 自适应（每秒一次，开头 2 秒不算）
+    const f = this._fpsAcc;
+    f.frames++; f.time += dt;
+    if (f.time >= 1) {
+      const fps = f.frames / f.time;
+      this.stats.fps = Math.round(fps);
+      if (this.time > 2.5 && !document.hidden) this._adapt(fps);
+      f.frames = 0; f.time = 0;
+    }
+
+    // 散开/聚拢动画
+    const speed = this.mixTarget > this.mix ? 0.9 : 0.6;
+    this.mix += THREE.MathUtils.clamp(this.mixTarget - this.mix, -speed * dt, speed * dt);
+    if (this._pendingFlash && this.mix < 0.25) { this._pendingFlash = false; this.flash = 1; this.onFlash && this.onFlash(); }
+    this.flash = Math.max(0, this.flash - dt * 1.3);
+
+    // 旋转：手势转速慢慢衰减，叠加自转
+    this.rotVel *= Math.exp(-dt * 1.4);
+    this.group.rotation.y += (this.autoRotate * (1 - this.mix * 0.7) + this.rotVel) * dt;
+
+    const u = this.treeMat.uniforms;
+    this.phase = (this.phase || 0) + dt;
+    u.uTime.value = this.time; u.uPhase.value = this.phase; u.uMix.value = this.mix; u.uFlash.value = this.flash;
+    this.snowMat.uniforms.uTime.value = this.time;
+    if (this.theme.scatter.style === 'blizzard') this.snowMat.uniforms.uWind.value += this.mix * 2.0 * dt;
+    this.skyMat.uniforms.uTime.value = this.time;
+
+    // 照片卡片动画
+    for (let k = this.cards.length - 1; k >= 0; k--) {
+      const c = this.cards[k];
+      c.t += dt;
+      const p = Math.min(1, c.t / c.dur);
+      const e = 1 - Math.pow(1 - Math.min(1, p / 0.35), 3);
+      c.mesh.position.lerpVectors(c.from, c.to, e);
+      c.mesh.position.y += Math.sin(c.t * 1.2) * 0.15 * e;
+      c.mesh.scale.setScalar(0.05 + 0.95 * e);
+      c.mesh.rotation.set(0, -c.side * 0.35 * (1 - e) + Math.sin(c.t * 0.8) * 0.08, c.tilt * (0.5 + e * 0.5));
+      c.mesh.material.opacity = Math.min(1, p / 0.12) * (p > 0.8 ? (1 - p) / 0.2 : 1);
+      if (p >= 1) {
+        this.scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); c.tex.dispose();
+        this.cards.splice(k, 1);
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}

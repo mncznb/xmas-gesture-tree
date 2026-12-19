@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#3b0a14"/><stop offset="1" stop-color="#120206"/></radialGradient>
+    <pattern id="stripe" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="60" height="60" fill="#fff"/><rect width="28" height="60" fill="#d01c33"/></pattern>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <path d="M250 540 L250 230 A100 100 0 0 1 450 230 L450 260" stroke="url(#stripe)" stroke-width="64" fill="none" stroke-linecap="round"/>
+  <g transform="translate(160 430)"><path d="M0 -40 C-50 -90 -90 -20 0 30 C90 -20 50 -90 0 -40Z" fill="#1c7c45"/><circle r="16" fill="#c8102e"/></g>
+  <g fill="#f6d77a" opacity="0.8"><circle cx="90" cy="100" r="5"/><circle cx="520" cy="420" r="4"/><circle cx="500" cy="90" r="3"/></g>
+</svg>

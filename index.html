@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#02050f" />
+  <title>手势粒子圣诞树</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="scene" aria-label="粒子圣诞树"></canvas>
+  <div id="flash" class="flash"></div>
+
+  <h1 id="title" class="title"><span id="titleText">Merry Christmas</span></h1>
+
+  <div id="stats" class="stats" aria-hidden="true"></div>
+
+  <div id="previewWrap" class="preview hidden">
+    <canvas id="preview" width="320" height="240"></canvas>
+    <div id="previewLabel" class="preview-label">本地预览</div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <div class="bottom">
+    <div class="left">
+      <div id="status" class="status">正在启动…</div>
+      <div id="hint" class="hint"></div>
+    </div>
+    <div class="buttons">
+      <button id="btnToggle" class="btn" type="button">✋ 散开</button>
+      <button id="btnCam" class="btn" type="button">📷 摄像头：开</button>
+      <button id="btnPreview" class="btn" type="button">🪟 小窗：开</button>
+      <button id="btnFull" class="btn" type="button">⛶ 全屏</button>
+    </div>
+  </div>
+
+  <p class="privacy">🔒 摄像头画面只在本机浏览器里识别手势，不录制、不保存、不上传。</p>
+
+  <noscript><p class="toast">请开启 JavaScript 后再打开本页面。</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+
+=== 假摄像头（Chrome fake device 播放手势视频） ===
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 15:11:42.129000 1922656 gesture_recognizer_graph.cc:134] Hand Gesture Recognizer contains CPU only ops. Sets HandGestureRecognizerGraph acceleration to Xnnpack.
+[假摄像头（Chrome fake device 播放手势视频）] console.log: I1219 15:11:42.139000 1922656 hand_gesture_recognizer_graph.cc:257] Custom gesture classifier is not defined.
+[假摄像头（Chrome fake device 播放手势视频）] console.log: I1219 15:11:42.157000 1922656 gl_context.cc:386] GL version: 3.0 (OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))), renderer: WebKit WebGL
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 15:11:42.158000 1922656 gl_context.cc:1072] OpenGL error checking is disabled
+[假摄像头（Chrome fake device 播放手势视频）] console.log: Graph successfully started running.
+[假摄像头（Chrome fake device 播放手势视频）] console.error: INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 15:11:42.412000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 15:11:42.412000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 15:11:42.447000 1922656 landmark_projection_calculator.cc:189] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+✅ 假摄像头（Chrome fake device 播放手势视频）: 摄像头/视频输入启动 — mode=camera 
+✅ 假摄像头（Chrome fake device 播放手势视频）: ?debug=1 时显示帧率/粒子数 — 60 fps · 22667 粒子
+  截图（握拳 → 聚拢）：tests/screenshots/cam-gathered-fist.jpg
+  截图（张开手掌 → 散开）：tests/screenshots/cam-scattered-open-palm.jpg
+  截图（挥手 → 旋转）：tests/screenshots/cam-wave-rotating.jpg
+  手势事件：[{"t":972,"type":"gesture","gesture":"fist"},{"t":4531,"type":"gesture","gesture":"open"},{"t":4531,"type":"state","state":"scattered","source":"gesture"},{"t":8548,"type":"gesture","gesture":"fist"},{"t":8549,"type":"state","state":"gathered","source":"gesture"},{"t":12566,"type":"gesture","gesture":"open"},{"t":12566,"type":"state","state":"scattered","source":"gesture"},{"t":12566,"type":"wave","direction":"left","vx":-1.14}]
+  性能：{"fps":60,"particles":24000,"pixelRatio":1,"adjustments":0,"detectMs":18.2,"raw":"Closed_Fist"}
+✅ 假摄像头（Chrome fake device 播放手势视频）: 张开手掌 → 散开
+✅ 假摄像头（Chrome fake device 播放手势视频）: 握拳 → 聚拢
+✅ 假摄像头（Chrome fake device 播放手势视频）: 左右挥手 → 旋转 — left
+✅ 假摄像头（Chrome fake device 播放手势视频）: 无控制台报错
+
+=== 视频文件直接喂给识别模块（?video=） ===
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 15:11:56.519000 1922656 gesture_recognizer_graph.cc:134] Hand Gesture Recognizer contains CPU only ops. Sets HandGestureRecognizerGraph acceleration to Xnnpack.
+[视频文件直接喂给识别模块（?video=）] console.log: I1219 15:11:56.526000 1922656 hand_gesture_recognizer_graph.cc:257] Custom gesture classifier is not defined.
+[视频文件直接喂给识别模块（?video=）] console.log: I1219 15:11:56.542000 1922656 gl_context.cc:386] GL version: 3.0 (OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))), renderer: WebKit WebGL
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 15:11:56.543000 1922656 gl_context.cc:1072] OpenGL error checking is disabled
+[视频文件直接喂给识别模块（?video=）] console.log: Graph successfully started running.
+[视频文件直接喂给识别模块（?video=）] console.error: INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 15:11:56.757000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 15:11:56.758000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 15:11:56.795000 1922656 landmark_projection_calculator.cc:189] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+✅ 视频文件直接喂给识别模块（?video=）: 摄像头/视频输入启动 — mode=camera 
+✅ 视频文件直接喂给识别模块（?video=）: ?debug=1 时显示帧率/粒子数 — 60 fps · 22667 粒子
+  截图（握拳 → 聚拢）：tests/screenshots/video-gathered-fist.jpg
+  截图（张开手掌 → 散开）：tests/screenshots/video-scattered-open-palm.jpg
+  截图（挥手 → 旋转）：tests/screenshots/video-wave-rotating.jpg
+  手势事件：[{"t":789,"type":"gesture","gesture":"fist"},{"t":4555,"type":"gesture","gesture":"open"},{"t":4555,"type":"state","state":"scattered","source":"gesture"},{"t":8552,"type":"gesture","gesture":"fist"},{"t":8552,"type":"state","state":"gathered","source":"gesture"},{"t":12524,"type":"gesture","gesture":"open"},{"t":12524,"type":"state","state":"scattered","source":"gesture"},{"t":12524,"type":"wave","direction":"left","vx":-1.11}]
+  性能：{"fps":60,"particles":24000,"pixelRatio":1,"adjustments":0,"detectMs":19,"raw":"Closed_Fist"}
+✅ 视频文件直接喂给识别模块（?video=）: 张开手掌 → 散开
+✅ 视频文件直接喂给识别模块（?video=）: 握拳 → 聚拢
+✅ 视频文件直接喂给识别模块（?video=）: 左右挥手 → 旋转 — left
+✅ 视频文件直接喂给识别模块（?video=）: 无控制台报错
+
+=== 拒绝权限退化模式 ===
+[拒绝权限退化模式] console.warning: [camera] NotAllowedError: Permission denied
+✅ 拒绝权限退化模式: 默认不显示左上角帧率/粒子数
+✅ 拒绝权限退化模式: 摄像头被拒后进入退化模式并显示中文提示 — 摄像头权限被拒绝，已切换为触摸 / 鼠标控制：点击屏幕切换散开和聚拢，拖动旋转。
+✅ 拒绝权限退化模式: 点击 → 散开
+✅ 拒绝权限退化模式: 再点击 → 聚拢
+✅ 拒绝权限退化模式: 拖动 → 旋转 — rotation 0.46 → 2.51
+✅ 拒绝权限退化模式: 拖动不会误触发切换
+✅ 拒绝权限退化模式: 触屏轻触 → 散开
+✅ 拒绝权限退化模式: 大按钮切换
+✅ 拒绝权限退化模式: 无控制台报错
+
+=== 主题切换 neutral ===
+✅ 主题切换 neutral: 主题生效
+✅ 低帧率自动减粒子（模拟 20fps 两次） — 22667 → 8160
+✅ 主题切换 neutral: 无控制台报错
+
+=== 非 HTTPS 地址 ===
+[非 HTTPS 地址] console.warning: [camera] CameraError: insecure context
+    at GestureController._openCamera (http://<局域网IP>:8765/js/gesture.js:77:40)
+    at GestureController.start (http://<局域网IP>:8765/js/gesture.js:59:29)
+    at startCamera (http://<局域网IP>:8765/js/main.js:177:19)
+    at http://<局域网IP>:8765/js/main.js:223:6
+✅ 非 HTTPS 地址: 提示需要 HTTPS 并退化为触摸控制 — 摄像头需要 HTTPS 或 localhost 才能使用，已切换为触摸 / 鼠标控制：点击屏幕切换散开和聚拢，拖动旋转。
+
+结果：25/25 通过

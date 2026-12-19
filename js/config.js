@@ -1,0 +1,39 @@
+// ★ 主人可修改的配置 ★
+// 改完保存，刷新网页即可生效。
+
+export const CONFIG = {
+  // 视觉主题：'aurora' 冰雪极光（默认） | 'neutral' 中性。主题内容在 js/themes.js 里。
+  // 也可以在网址后面加 ?theme=neutral 临时切换。
+  theme: 'aurora',
+
+  // 照片卡片：把自己的照片放进 photos/ 文件夹，然后在这里写上文件名。
+  // 可以只写路径字符串，也可以写成 { src: '路径', caption: '卡片下方的文字' }。
+  // 支持 jpg / png / webp。建议每张不超过 1600 像素宽，打开更快。
+  // 这个列表为空时，会显示内置的圣诞装饰占位图。
+  photos: [
+    // 'photos/2024-christmas.jpg',
+    // { src: 'photos/family.jpg', caption: '全家福 2025' },
+  ],
+
+  // 内置占位图（photos 为空时使用）
+  placeholderPhotos: [
+    { src: 'assets/placeholders/ornament.svg', caption: 'Merry Christmas' },
+    { src: 'assets/placeholders/gift.svg', caption: 'Happy Holidays' },
+    { src: 'assets/placeholders/snowman.svg', caption: 'Let it snow' },
+    { src: 'assets/placeholders/candy-cane.svg', caption: 'Sweet Christmas' },
+    { src: 'assets/placeholders/star.svg', caption: 'Make a wish' },
+  ],
+
+  // 照片卡片飘出的间隔（秒），会在这个范围内随机
+  photoIntervalSec: [7, 13],
+
+  // 粒子数量上限（会根据设备性能自动调低）。车机 / 电脑一般保持默认就行。
+  maxParticles: 24000,
+  minParticles: 3000,
+
+  // 低于这个帧率就自动减少粒子
+  targetFps: 45,
+
+  // 手势识别：连续多少次识别结果一致才切换状态（越大越稳，越小越灵敏）
+  gestureStableFrames: 3,
+};
