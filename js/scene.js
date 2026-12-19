@@ -1,6 +1,7 @@
 // Three.js 场景：粒子树 / 散开、雪花、极光背景、照片卡片、自适应粒子数量。
 import * as THREE from '../vendor/three/three.module.min.js';
 import { SHAPE_IDS } from './themes.js';
+import { Bunnies } from './bunnies.js';
 
 const TREE_H = 10;      // 树高
 const TREE_R = 4.2;     // 树底半径
@@ -44,12 +45,42 @@ float sparkle(vec2 p){
   float s = 0.03 / (abs(p.x * p.y) * 6.0 + 0.03);
   return clamp(s * smoothstep(1.0, 0.1, r) + smoothstep(0.3, 0.0, r), 0.0, 1.0);
 }
+// 小爱心（p.y 向下为正，所以先翻过来）
+float heart(vec2 p){
+  vec2 q = vec2(p.x, -p.y) * 1.22 + vec2(0.0, 0.18);
+  float x2 = q.x * q.x, y = q.y;
+  float f = pow(x2 + y * y - 1.0, 3.0) - x2 * y * y * y;
+  return smoothstep(0.06, -0.10, f);
+}
+// 小蝴蝶结：两片翅膀 + 中间的结 + 两根飘带
+float bow(vec2 p){
+  vec2 q = vec2(p.x, -p.y + 0.12);
+  float ax = abs(q.x);
+  float wing = max(abs(q.y) - (0.08 + 0.55 * max(ax - 0.08, 0.0)), length(vec2(ax - 0.55, q.y * 0.8)) - 0.42);
+  float fill = smoothstep(0.04, -0.03, wing) * 0.85;
+  float knot = smoothstep(0.19, 0.13, length(q * vec2(1.0, 0.85)));
+  vec2 t = vec2(ax, q.y);
+  vec2 dir = normalize(vec2(0.35, -0.78));
+  float h = clamp(dot(t, dir), 0.0, 0.85);
+  float tail = smoothstep(0.08, 0.04, length(t - dir * h)) * step(q.y, 0.0) * 0.85;
+  return max(max(fill, knot), tail);
+}
+// 小圆球挂饰（带一点顶部的挂扣）
+float bauble(vec2 p){
+  float r = length(p - vec2(0.0, 0.1));
+  float ball = smoothstep(0.82, 0.74, r);
+  float cap = step(abs(p.x), 0.14) * step(-0.86, p.y) * step(p.y, -0.66);
+  return max(ball, cap * 0.8);
+}
 float shapeAlpha(float shape, vec2 p){
   if (shape < 0.5) { float r = length(p); return smoothstep(1.0, 0.0, r) * smoothstep(1.0, 0.6, r) + smoothstep(0.35, 0.0, r) * 0.5; }
   if (shape < 1.5) return hexflake(p);
   if (shape < 2.5) return crystal(p);
   if (shape < 3.5) return step(max(abs(p.x), abs(p.y)), 0.7);
-  return sparkle(p);
+  if (shape < 4.5) return sparkle(p);
+  if (shape < 5.5) return heart(p);
+  if (shape < 6.5) return bow(p);
+  return bauble(p);
 }
 vec2 rot2(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c*p.x - s*p.y, s*p.x + c*p.y); }
 `;
@@ -64,6 +95,7 @@ attribute float aShape;
 attribute float aTop;   // 1 = 树顶雪花
 uniform float uTime, uPhase, uMix, uPixelRatio, uSizeScale, uWind, uFlash, uSpin;
 uniform float uLevel, uBass, uBeat, uTw;  // 音乐律动：音量、低音、重拍包络、闪烁相位
+uniform float uCharm;  // 1 = 粉色小挂饰（小球 / 爱心 / 蝴蝶结）：不自转、会呼吸、重拍时闪一下
 varying vec3 vColor;
 varying float vAlpha, vShape, vRot, vFlash;
 void main(){
@@ -94,18 +126,21 @@ void main(){
   float flash = uFlash * (1.0 - m);
   float topBeat = aTop * uBeat;                     // 低音重拍时树顶雪花闪一下
   float music = (1.0 + 0.1 * uLevel + 0.12 * uBeat * (1.0 - aTop)) * (1.0 + topBeat * 0.45);
+  float breathe = 0.5 + 0.5 * sin(uTime * 1.6 + aSeed * 40.0);
+  music *= 1.0 + uCharm * (0.10 * breathe + 0.30 * uBeat + 0.22 * uLevel);
   gl_PointSize = aSize * uSizeScale * uPixelRatio * (1.0 + flash * 0.8) * (1.0 - 0.15 * m) * music * (220.0 / -mv.z);
   // uTw 随音量加快，闪烁幅度也随音量加深
   float tw = 0.65 + (0.35 + 0.15 * uLevel) * sin(uTw * (1.5 + aSeed * 3.0) + aSeed * 100.0);
   vColor = aColor;
   vAlpha = tw * (1.0 - 0.1 * m) * (1.0 + 0.3 * uLevel + 0.3 * uBeat);
+  vAlpha = mix(vAlpha, (0.72 + 0.28 * breathe) * (1.0 + 0.3 * uLevel), uCharm);
   vShape = aShape;
-  vRot = uSpin * (uTime * (0.3 + aSeed) + aSeed * 20.0);
-  vFlash = max(flash, topBeat * 0.9);
+  vRot = mix(uSpin * (uTime * (0.3 + aSeed) + aSeed * 20.0), 0.25 * sin(uTime * 0.9 + aSeed * 30.0), uCharm);
+  vFlash = max(flash, topBeat * 0.9) + uCharm * (0.45 * uBeat + 0.35 * uLevel);
 }`;
 
 const TREE_FRAG = /* glsl */`
-uniform float uAlpha;
+uniform float uAlpha, uCharm;
 uniform vec3 uFlashColor;
 varying vec3 vColor;
 varying float vAlpha, vShape, vRot, vFlash;
@@ -114,8 +149,19 @@ void main(){
   vec2 p = (gl_PointCoord - 0.5) * 2.0;
   p = rot2(p, vRot);
   float a = shapeAlpha(vShape, p);
-  if (a < 0.01) discard;
+  if (uCharm > 0.5) {
+    // 挂饰：闪的时候保持粉色、只是更亮（不变成白色）；左上角一点高光，外面一圈柔和的粉色光晕
+    vec3 cc = mix(vColor, vec3(1.0), 0.1 * vFlash) * (1.0 + 0.25 * vFlash);
+    float hl = smoothstep(0.32, 0.0, length(p - vec2(-0.28, -0.22))) * 0.75;
+    cc = mix(cc, vec3(1.0), hl * a);
+    float glow = smoothstep(1.0, 0.2, length(p)) * (0.22 + 0.18 * vFlash);
+    a = max(a * 0.95, glow);
+    if (a < 0.01) discard;
+    gl_FragColor = vec4(cc, a * vAlpha * uAlpha);
+    return;
+  }
   vec3 c = mix(vColor, uFlashColor, vFlash * 0.8);
+  if (a < 0.01) discard;
   gl_FragColor = vec4(c * (0.9 + vFlash), a * vAlpha * uAlpha);
 }`;
 
@@ -155,7 +201,7 @@ void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
 
 const SKY_FRAG = /* glsl */`
 uniform float uTime, uAurora, uSpeed;
-uniform vec3 uSky0, uSky1, uSky2, uColA, uColB;
+uniform vec3 uSky0, uSky1, uSky2, uColA, uColB, uColC;
 uniform vec2 uRes;
 varying vec2 vUv;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -188,7 +234,8 @@ void main(){
       folds = smoothstep(0.3, 0.8, folds);
       float rays = 0.8 + 0.2 * sin(x * 45.0 + folds * 8.0);
       float a = (lower * 0.9 + upper * 0.6) * (0.35 + 0.65 * folds) * rays;
-      vec3 c = mix(uColA, uColB, clamp(smoothstep(0.0, 0.16, d) + fk * 0.35, 0.0, 1.0));
+      vec3 base = k == 0 ? uColA : uColC;   // 第二条带子可以换成别的颜色（樱粉主题是粉紫色）
+      vec3 c = mix(base, uColB, clamp(smoothstep(0.0, 0.16, d) + fk * 0.35, 0.0, 1.0));
       col += c * a * uAurora * (0.7 - fk * 0.25);
     }
   }
@@ -234,7 +281,10 @@ export class XmasScene {
 
     this._buildSky();
     this._buildTree();
+    this._buildCharms();
     this._buildSnow();
+    this.bunnies = this.theme.bunnies && this.theme.bunnies.count > 0
+      ? new Bunnies(this, this.theme.bunnies, { groundY: TREE_Y0 - 1.2, treeR: TREE_R, treeY0: TREE_Y0, treeH: TREE_H }) : null;
     this._resize();
     window.addEventListener('resize', () => this._resize());
     this._fpsAcc = { frames: 0, time: 0, goodSecs: 0 };
@@ -254,6 +304,7 @@ export class XmasScene {
         uAurora: { value: au ? au.intensity : 0 }, uSpeed: { value: au ? au.speed : 0 },
         uSky0: { value: hexToVec3(bg.sky[0]) }, uSky1: { value: hexToVec3(bg.sky[1]) }, uSky2: { value: hexToVec3(bg.sky[2]) },
         uColA: { value: hexToVec3(au ? au.colorA : '#000') }, uColB: { value: hexToVec3(au ? au.colorB : '#000') },
+        uColC: { value: hexToVec3(au ? (au.colorC || au.colorA) : '#000') },
       },
     });
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMat);
@@ -278,6 +329,18 @@ export class XmasScene {
     }
   }
 
+  // 散开时粒子要去的位置
+  _scatterPoint() {
+    if (this.theme.scatter.style === 'blizzard') {
+      return new THREE.Vector3((Math.random() - 0.5) * 36, (Math.random() - 0.5) * 22, (Math.random() - 0.5) * 18 - 2);
+    }
+    const arm = Math.floor(Math.random() * 3), d = 3 + Math.pow(Math.random(), 0.7) * 13;
+    const a = arm * 2.094 + d * 0.35 + (Math.random() - 0.5) * 0.9;
+    const s = new THREE.Vector3(Math.cos(a) * d, (Math.random() - 0.5) * (6 - d * 0.2) + 0.5, Math.sin(a) * d);
+    if (Math.random() < 0.25) s.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 30);
+    return s;
+  }
+
   _buildTree() {
     const cfg = this.config, th = this.theme.particles;
     // 初始粒子数：按屏幕大小和 CPU 核数估计，之后按帧率自动调整
@@ -290,7 +353,6 @@ export class XmasScene {
     const N = this.maxCount;
     const aTree = new Float32Array(N * 3), aScatter = new Float32Array(N * 3), aColor = new Float32Array(N * 3);
     const aSize = new Float32Array(N), aSeed = new Float32Array(N), aShape = new Float32Array(N), aTop = new Float32Array(N);
-    const blizzard = this.theme.scatter.style === 'blizzard';
     const tmp = new THREE.Color();
     const ornaments = [];
     for (let k = 0; k < 46; k++) {
@@ -307,16 +369,7 @@ export class XmasScene {
       aShape[i] = SHAPE_IDS[def.shape] ?? 0;
       aSize[i] = size;
       aSeed[i] = Math.random();
-      // 散开位置
-      let s;
-      if (blizzard) {
-        s = new THREE.Vector3((Math.random() - 0.5) * 36, (Math.random() - 0.5) * 22, (Math.random() - 0.5) * 18 - 2);
-      } else {
-        const arm = Math.floor(Math.random() * 3), d = 3 + Math.pow(Math.random(), 0.7) * 13;
-        const a = arm * 2.094 + d * 0.35 + (Math.random() - 0.5) * 0.9;
-        s = new THREE.Vector3(Math.cos(a) * d, (Math.random() - 0.5) * (6 - d * 0.2) + 0.5, Math.sin(a) * d);
-        if (Math.random() < 0.25) s.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 30);
-      }
+      const s = this._scatterPoint();
       aScatter.set([s.x, s.y, s.z], i * 3);
     };
 
@@ -325,6 +378,7 @@ export class XmasScene {
     let i = 0;
     set(i++, new THREE.Vector3(0, topY, 0), star, star.size * 2.2);
     set(i++, new THREE.Vector3(0, topY, 0.01), { color: star.glow, shape: 'circle' }, star.size * 3.4);
+    if (star.halo) set(i++, new THREE.Vector3(0, topY, -0.01), { color: star.halo, shape: 'circle' }, star.size * 5.2); // 粉色光晕
     for (let k = 0; k < 40; k++) {
       const a = (k / 40) * Math.PI * 2, r = 0.25 + Math.random() * 0.45;
       set(i++, new THREE.Vector3(Math.cos(a) * r, topY + Math.sin(a) * r, (Math.random() - 0.5) * 0.2), { color: star.color, shape: 'sparkle' }, 0.8 + Math.random());
@@ -355,6 +409,10 @@ export class XmasScene {
         const rad = TREE_R * (1 - t) * 1.02 + 0.06;
         tree = new THREE.Vector3(Math.cos(a) * rad, TREE_Y0 + t * TREE_H, Math.sin(a) * rad);
         def = pickWeighted(th.garland, Math.random()); size = 0.45 + Math.random() * 0.5;
+        if (th.garlandGradient) { // 粉白渐变：沿着光带在两个颜色之间来回过渡
+          const g = th.garlandGradient, f = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 3.5);
+          def = { shape: def.shape, color: '#' + tmp.set(g[0]).lerp(new THREE.Color(g[1]), f).getHexString() };
+        }
       } else if (r < 0.97) { // 挂饰
         const o = ornaments[Math.floor(Math.random() * ornaments.length)];
         const v = new THREE.Vector3().randomDirection().multiplyScalar(Math.random() * 0.22);
@@ -388,13 +446,67 @@ export class XmasScene {
         uSizeScale: { value: th.sizeScale }, uWind: { value: this.theme.scatter.wind || 0 },
         uFlash: { value: 0 }, uSpin: { value: th.spin ? 1 : 0 }, uAlpha: { value: th.alpha },
         uLevel: { value: 0 }, uBass: { value: 0 }, uBeat: { value: 0 }, uTw: { value: 0 },
-        uFlashColor: { value: hexToVec3(flash ? flash.color : '#ffffff') },
+        uFlashColor: { value: hexToVec3(flash ? flash.color : '#ffffff') }, uCharm: { value: 0 },
       },
     });
     this.points = new THREE.Points(g, this.treeMat);
     this.points.frustumCulled = false;
     this.group.add(this.points);
     this.stats.particles = this.count;
+  }
+
+  // 粉色小挂饰（小球 / 爱心 / 蝴蝶结）：单独一组，用普通混合画在树的上面，粉色不会被白色粒子冲淡。
+  // 和树共用同一个 shader 和 uniform，所以散开 / 聚拢 / 律动完全同步。数量很少，不参与自动减粒子。
+  _buildCharms() {
+    const ch = this.theme.particles.charms;
+    if (!ch || !ch.count) return;
+    const N = ch.count;
+    const aTree = new Float32Array(N * 3), aScatter = new Float32Array(N * 3), aColor = new Float32Array(N * 3);
+    const aSize = new Float32Array(N), aSeed = new Float32Array(N), aShape = new Float32Array(N), aTop = new Float32Array(N);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      // 均匀撒在树的外表面（黄金角螺旋，避免扎堆）
+      const t = 0.04 + 0.84 * (1 - Math.sqrt((i + 0.5) / N));
+      const tier = (t * 7) % 1;
+      const rad = TREE_R * (1 - t) * (0.72 + 0.28 * (1 - tier)) * 0.98;
+      const a = i * 2.39996 + Math.random() * 0.3;
+      aTree.set([Math.cos(a) * rad, TREE_Y0 + t * TREE_H - tier * 0.35, Math.sin(a) * rad], i * 3);
+      const def = pickWeighted(ch.items, Math.random());
+      tmp.set(def.color);
+      aColor.set([tmp.r, tmp.g, tmp.b], i * 3);
+      aShape[i] = SHAPE_IDS[def.shape] ?? 0;
+      aSize[i] = (def.size || 2.5) * (0.85 + Math.random() * 0.3) * (1 - t * 0.3);
+      aSeed[i] = Math.random();
+      const s = this._scatterPoint();
+      aScatter.set([s.x, s.y, s.z], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(aTree, 3));
+    for (const [k, arr, n] of [['aTree', aTree, 3], ['aScatter', aScatter, 3], ['aColor', aColor, 3], ['aSize', aSize, 1], ['aSeed', aSeed, 1], ['aShape', aShape, 1], ['aTop', aTop, 1]]) {
+      g.setAttribute(k, new THREE.BufferAttribute(arr, n));
+    }
+    // uniform 对象直接共用树的，只换掉 uCharm / uAlpha
+    this.charmMat = new THREE.ShaderMaterial({
+      vertexShader: TREE_VERT, fragmentShader: TREE_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.NormalBlending,
+      uniforms: { ...this.treeMat.uniforms, uCharm: { value: 1 }, uAlpha: { value: 0.92 } },
+    });
+    this.charms = new THREE.Points(g, this.charmMat);
+    this.charms.frustumCulled = false;
+    this.charms.renderOrder = 2;
+    this.group.add(this.charms);
+  }
+
+  // 测试用：粒子颜色统计（树身 / 光带 / 挂饰里粉色粒子的比例，粉色 = 红明显多于绿）
+  colorStats() {
+    const col = this.treeGeo.getAttribute('aColor').array;
+    let pink = 0, n = 0;
+    for (let i = this.fixedCount; i < this.count; i++) {
+      const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2];
+      n++;
+      if (r > 0.9 && r - g > 0.12 && b > g) pink++;
+    }
+    return { pinkFraction: n ? pink / n : 0, total: n, charms: this.charms ? this.charms.geometry.getAttribute('aColor').count : 0 };
   }
 
   _buildSnow() {
@@ -466,6 +578,7 @@ export class XmasScene {
     const avoid = [{ l: tree.left - m, r: tree.right + m, t: tree.top - m, b: tree.bottom + m }];
     for (const r of (this.uiAvoid ? this.uiAvoid() : [])) avoid.push({ l: r.l - m, r: r.r + m, t: r.t - m, b: r.b + m });
     for (const c of this.cards) if (c.rect) avoid.push(c.rect);
+    if (this.bunnies) for (const r of this.bunnies.avoidRects()) avoid.push({ l: r.l - m, r: r.r + m, t: r.t - m, b: r.b + m });
     const overlap = (a) => avoid.reduce((sum, o) => sum + Math.max(0, Math.min(a.r, o.r) - Math.max(a.l, o.l)) * Math.max(0, Math.min(a.b, o.b) - Math.max(a.t, o.t)), 0);
     const bob = 0.18; // 上下飘动的幅度（世界单位）
     let best = null;
@@ -498,6 +611,7 @@ export class XmasScene {
     this.renderer.setSize(w, h, false);
     this._fitCamera(w, h);
     this.skyMat.uniforms.uRes.value.set(w, h);
+    if (this.bunnies) this.bunnies.layout();
   }
 
   // 让聚拢的树占屏幕高度约 78%（横屏），竖屏时还要保证左右放得下。
@@ -540,6 +654,56 @@ export class XmasScene {
       top = Math.min(top, sy); bot = Math.max(bot, sy); left = Math.min(left, sx); right = Math.max(right, sx);
     }
     return { top, bottom: bot, left, right, height: bot - top };
+  }
+
+  // 树身在屏幕上的大致轮廓：从树尖到最下面一层两边的三角形（0–1 比例）
+  treeBodyTriangle() {
+    const v = new THREE.Vector3();
+    this.scene.updateMatrixWorld();
+    const proj = (x, y, z) => { v.set(x, y, z).applyMatrix4(this.group.matrixWorld).project(this.camera); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 }; };
+    const apex = proj(0, TREE_Y0 + TREE_H, 0);
+    let l = 1, r = 0, bot = 0;
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * Math.PI * 2, R = TREE_R * 1.02 + 0.1;
+      const p = proj(Math.cos(a) * R, TREE_Y0 - 0.35, Math.sin(a) * R);
+      l = Math.min(l, p.x); r = Math.max(r, p.x); bot = Math.max(bot, p.y);
+    }
+    return { apex, left: { x: l, y: bot }, right: { x: r, y: bot } };
+  }
+
+  // 一个屏幕矩形（0–1 比例）有没有压到树身
+  rectHitsTreeBody(rect, tri = this.treeBodyTriangle()) {
+    const { apex: A, left: B, right: C } = tri;
+    const sign = (p, a, b) => (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+    const inside = (p) => {
+      const d1 = sign(p, A, B), d2 = sign(p, B, C), d3 = sign(p, C, A);
+      return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+    };
+    for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+      if (inside({ x: rect.l + (rect.r - rect.l) * i / 6, y: rect.t + (rect.b - rect.t) * j / 6 })) return true;
+    }
+    return [A, B, C].some((p) => p.x > rect.l && p.x < rect.r && p.y > rect.t && p.y < rect.b);
+  }
+
+  // 测试用：渲染一帧，统计画面里粉色像素的比例（红 ≥ 蓝 > 绿，且红比绿明显多；紫色极光蓝多于红，不算）。
+  // rect 可选，只统计屏幕上这一块（0–1 比例）；同时返回这一块里偏白的像素比例（看兔子有没有画出来）
+  measurePink(rect = { l: 0, t: 0, r: 1, b: 1 }) {
+    this.renderer.render(this.scene, this.camera);
+    const gl = this.renderer.getContext();
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    const x0 = Math.max(0, Math.floor(rect.l * W)), x1 = Math.min(W, Math.ceil(rect.r * W));
+    const y0 = Math.max(0, Math.floor((1 - rect.b) * H)), y1 = Math.min(H, Math.ceil((1 - rect.t) * H));
+    const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+    const buf = new Uint8Array(w * h * 4);
+    gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let pink = 0, white = 0, n = 0;
+    for (let i = 0; i < buf.length; i += 4 * 3) {
+      const r = buf[i], g = buf[i + 1], b = buf[i + 2];
+      n++;
+      if (r >= b && b > g && r - g > 40 && r > 120) pink++;
+      if (r > 200 && g > 200 && b > 200) white++;
+    }
+    return { pink: pink / n, white: white / n };
   }
 
   // 测试用：渲染一帧并读回像素，返回平均亮度（0–255）
@@ -634,6 +798,7 @@ export class XmasScene {
     this.snowMat.uniforms.uTime.value = this.time;
     if (this.theme.scatter.style === 'blizzard') this.snowMat.uniforms.uWind.value += this.mix * 2.0 * dt;
     this.skyMat.uniforms.uTime.value = this.time;
+    if (this.bunnies) this.bunnies.update(dt, this.time, this.mixTarget, bt, lv);
 
     // 照片卡片动画
     for (let k = this.cards.length - 1; k >= 0; k--) {

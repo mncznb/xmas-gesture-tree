@@ -2,9 +2,9 @@
 // 改完保存，刷新网页即可生效。
 
 export const CONFIG = {
-  // 视觉主题：'aurora' 冰雪极光（默认） | 'neutral' 中性。主题内容在 js/themes.js 里。
-  // 也可以在网址后面加 ?theme=neutral 临时切换。
-  theme: 'aurora',
+  // 视觉主题：'blossom' 樱粉冰雪 + 小白兔（默认） | 'ice' 原来的纯冰雪极光 | 'neutral' 中性。
+  // 主题内容在 js/themes.js 里。也可以在网址后面加 ?theme=ice 临时切换。
+  theme: 'blossom',
 
   // 照片卡片：把自己的照片放进 photos/ 文件夹，然后在这里写上文件名。
   // 可以只写路径字符串，也可以写成 { src: '路径', caption: '卡片下方的文字' }。

@@ -2,10 +2,11 @@
 // 在 js/config.js 里改 theme: '主题id' 切换默认主题，也可以用网址参数 ?theme=neutral 临时切换。
 //
 // 粒子形状可选：'circle' 圆点 | 'hexflake' 六角雪花 | 'crystal' 冰晶 | 'square' 方块 | 'sparkle' 四芒星
+//              'heart' 小爱心 | 'bow' 蝴蝶结 | 'bauble' 小圆球（带高光）
 // 散开方式 scatter.style：'blizzard' 被风吹散成暴风雪 | 'nebula' 散成缓慢旋转的星云
 
 export const THEMES = {
-  // ❄️ 冰雪极光（默认）
+  // ❄️ 冰雪极光（原来的纯冰雪配色）。网址加 ?theme=ice 或 ?theme=aurora 切回来。
   aurora: {
     id: 'aurora',
     name: '冰雪极光',
@@ -86,8 +87,59 @@ export const THEMES = {
   },
 };
 
-export const SHAPE_IDS = { circle: 0, hexflake: 1, crystal: 2, square: 3, sparkle: 4 };
+// 🌸 樱粉冰雪（默认）：在冰雪极光的基础上加粉色点缀、粉白光带、粉紫极光和树下的小白兔。
+// 只改颜色和点缀，散开 / 聚拢 / 律动的手感和冰雪极光完全一样。
+const A = THEMES.aurora;
+THEMES.blossom = {
+  ...A,
+  id: 'blossom',
+  name: '樱粉冰雪',
+  background: {
+    ...A.background,
+    // 第二条极光带换成粉紫色，和绿色极光叠在一起，画面暖一点
+    aurora: { colorA: '#3dffb0', colorB: '#a45cff', colorC: '#ff8fc8', intensity: 0.85, speed: 0.06 },
+  },
+  particles: {
+    ...A.particles,
+    // 树身：冰雪白 / 淡蓝为主，约 30% 换成柔和的粉色（樱花粉、玫瑰粉、淡粉），不用荧光粉
+    body: [
+      { color: '#e2f4ff', weight: 3.6, shape: 'crystal' },
+      { color: '#a9e6ff', weight: 3, shape: 'crystal' },
+      { color: '#6fc3ff', weight: 1.6, shape: 'hexflake' },
+      { color: '#f4fbff', weight: 1.6, shape: 'hexflake' },
+      { color: '#c7b8ff', weight: 0.6, shape: 'crystal' },
+      { color: '#ff9fc3', weight: 1.9, shape: 'crystal' },  // 樱花粉
+      { color: '#ee6f9f', weight: 1.2, shape: 'hexflake' }, // 玫瑰粉
+      { color: '#ffc3da', weight: 1.5, shape: 'crystal' },  // 淡粉
+    ],
+    // 螺旋光带：沿着光带粉白渐变（gradient 两个颜色之间来回过渡）
+    garland: [{ color: '#f4fbff', weight: 1, shape: 'sparkle' }],
+    garlandGradient: ['#f4fbff', '#ff9cc4'],
+    ornament: [
+      { color: '#7ef9d0', weight: 1, shape: 'hexflake' },
+      { color: '#ffb0d0', weight: 1, shape: 'hexflake' },
+      { color: '#e8fbff', weight: 1, shape: 'crystal' },
+    ],
+    // 粉色小挂饰：会呼吸、跟着音乐闪。count 是数量，大小单位和树身粒子一样
+    charms: {
+      count: 60,
+      items: [
+        { color: '#ffa6c9', weight: 3, shape: 'bauble', size: 2.3 }, // 粉色小球
+        { color: '#ffc4dc', weight: 2, shape: 'heart', size: 2.4 },  // 小爱心
+        { color: '#f58db4', weight: 1.5, shape: 'bow', size: 2.8 },  // 小蝴蝶结
+      ],
+    },
+    topStar: { ...A.particles.topStar, halo: '#ff9ccb' }, // 树顶雪花带一点粉色光晕
+  },
+  // 树下的小白兔（原创造型）。count 0 = 不要兔子
+  bunnies: { count: 3, fur: '#f7f9ff', pink: '#ffa9c8', nose: '#ff7fa8', eye: '#2a2440' },
+};
+
+// 别名：?theme=ice 回到原来的纯冰雪配色
+const ALIASES = { ice: 'aurora', pink: 'blossom' };
+
+export const SHAPE_IDS = { circle: 0, hexflake: 1, crystal: 2, square: 3, sparkle: 4, heart: 5, bow: 6, bauble: 7 };
 
 export function getTheme(id) {
-  return THEMES[id] || THEMES.aurora;
+  return THEMES[ALIASES[id] || id] || THEMES.blossom;
 }

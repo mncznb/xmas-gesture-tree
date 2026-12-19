@@ -1,46 +1,46 @@
 
 === 假摄像头（Chrome fake device 播放手势视频） ===
 [假摄像头（Chrome fake device 播放手势视频）] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
-[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 17:58:15.136000 1922656 gesture_recognizer_graph.cc:134] Hand Gesture Recognizer contains CPU only ops. Sets HandGestureRecognizerGraph acceleration to Xnnpack.
-[假摄像头（Chrome fake device 播放手势视频）] console.log: I1219 17:58:15.144000 1922656 hand_gesture_recognizer_graph.cc:257] Custom gesture classifier is not defined.
-[假摄像头（Chrome fake device 播放手势视频）] console.log: I1219 17:58:15.162000 1922656 gl_context.cc:386] GL version: 3.0 (OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))), renderer: WebKit WebGL
-[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 17:58:15.163000 1922656 gl_context.cc:1072] OpenGL error checking is disabled
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 18:36:30.087000 1922656 gesture_recognizer_graph.cc:134] Hand Gesture Recognizer contains CPU only ops. Sets HandGestureRecognizerGraph acceleration to Xnnpack.
+[假摄像头（Chrome fake device 播放手势视频）] console.log: I1219 18:36:30.094000 1922656 hand_gesture_recognizer_graph.cc:257] Custom gesture classifier is not defined.
+[假摄像头（Chrome fake device 播放手势视频）] console.log: I1219 18:36:30.111000 1922656 gl_context.cc:386] GL version: 3.0 (OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))), renderer: WebKit WebGL
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 18:36:30.111000 1922656 gl_context.cc:1072] OpenGL error checking is disabled
 [假摄像头（Chrome fake device 播放手势视频）] console.log: Graph successfully started running.
-✅ 假摄像头（Chrome fake device 播放手势视频）: 摄像头/视频输入启动 — mode=camera 
 [假摄像头（Chrome fake device 播放手势视频）] console.error: INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
-[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 17:58:15.433000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
-[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 17:58:15.434000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
-[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 17:58:15.469000 1922656 landmark_projection_calculator.cc:189] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 18:36:30.339000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 18:36:30.339000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[假摄像头（Chrome fake device 播放手势视频）] console.warning: W1219 18:36:30.369000 1922656 landmark_projection_calculator.cc:189] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+✅ 假摄像头（Chrome fake device 播放手势视频）: 摄像头/视频输入启动 — mode=camera 
 ✅ 假摄像头（Chrome fake device 播放手势视频）: 摄像头开着时也能打开麦克风律动 — 麦克风来源：chrome-fake-device
-✅ 假摄像头（Chrome fake device 播放手势视频）: ?debug=1 时显示帧率/粒子数 — 49 fps · 22667 粒子
+✅ 假摄像头（Chrome fake device 播放手势视频）: ?debug=1 时显示帧率/粒子数 — 48 fps · 22667 粒子
   截图（握拳 → 聚拢）：tests/screenshots/cam-gathered-fist.jpg
   截图（张开手掌 → 散开）：tests/screenshots/cam-scattered-open-palm.jpg
   截图（挥手 → 旋转）：tests/screenshots/cam-wave-rotating.jpg
-  手势事件：[{"t":860,"type":"gesture","gesture":"fist"},{"t":4473,"type":"gesture","gesture":"open"},{"t":4473,"type":"state","state":"scattered","source":"gesture"},{"t":8449,"type":"gesture","gesture":"fist"},{"t":8449,"type":"state","state":"gathered","source":"gesture"},{"t":12450,"type":"gesture","gesture":"open"},{"t":12450,"type":"state","state":"scattered","source":"gesture"},{"t":12545,"type":"wave","direction":"left","vx":-0.93}]
-  性能：{"fps":60,"particles":24000,"pixelRatio":1,"adjustments":0,"detectMs":17.3,"raw":"Closed_Fist"}
+  手势事件：[{"t":797,"type":"gesture","gesture":"fist"},{"t":4421,"type":"gesture","gesture":"open"},{"t":4421,"type":"state","state":"scattered","source":"gesture"},{"t":8453,"type":"gesture","gesture":"fist"},{"t":8453,"type":"state","state":"gathered","source":"gesture"},{"t":12453,"type":"gesture","gesture":"open"},{"t":12453,"type":"state","state":"scattered","source":"gesture"},{"t":12553,"type":"wave","direction":"left","vx":-0.93}]
+  性能：{"fps":60,"particles":24000,"pixelRatio":1,"adjustments":0,"detectMs":18.2,"raw":"Closed_Fist"}
 ✅ 假摄像头（Chrome fake device 播放手势视频）: 张开手掌 → 散开
 ✅ 假摄像头（Chrome fake device 播放手势视频）: 握拳 → 聚拢
 ✅ 假摄像头（Chrome fake device 播放手势视频）: 左右挥手 → 旋转 — left
-✅ 假摄像头（Chrome fake device 播放手势视频）: 手势识别期间麦克风律动仍在工作 — {"brightness":33.84,"maxLevel":0.72,"avgLevel":0.48,"maxBeat":1,"samples":22,"beats":29}
+✅ 假摄像头（Chrome fake device 播放手势视频）: 手势识别期间麦克风律动仍在工作 — {"brightness":35.2,"maxLevel":0.69,"avgLevel":0.45,"maxBeat":1,"samples":21,"beats":29}
 ✅ 假摄像头（Chrome fake device 播放手势视频）: 无控制台报错
 
 === 视频文件直接喂给识别模块（?video=） ===
 [视频文件直接喂给识别模块（?video=）] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
-[视频文件直接喂给识别模块（?video=）] console.warning: W1219 17:58:31.933000 1922656 gesture_recognizer_graph.cc:134] Hand Gesture Recognizer contains CPU only ops. Sets HandGestureRecognizerGraph acceleration to Xnnpack.
-[视频文件直接喂给识别模块（?video=）] console.log: I1219 17:58:31.939000 1922656 hand_gesture_recognizer_graph.cc:257] Custom gesture classifier is not defined.
-[视频文件直接喂给识别模块（?video=）] console.log: I1219 17:58:31.956000 1922656 gl_context.cc:386] GL version: 3.0 (OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))), renderer: WebKit WebGL
-[视频文件直接喂给识别模块（?video=）] console.warning: W1219 17:58:31.957000 1922656 gl_context.cc:1072] OpenGL error checking is disabled
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 18:36:46.660000 1922656 gesture_recognizer_graph.cc:134] Hand Gesture Recognizer contains CPU only ops. Sets HandGestureRecognizerGraph acceleration to Xnnpack.
+[视频文件直接喂给识别模块（?video=）] console.log: I1219 18:36:46.666000 1922656 hand_gesture_recognizer_graph.cc:257] Custom gesture classifier is not defined.
+[视频文件直接喂给识别模块（?video=）] console.log: I1219 18:36:46.682000 1922656 gl_context.cc:386] GL version: 3.0 (OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))), renderer: WebKit WebGL
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 18:36:46.683000 1922656 gl_context.cc:1072] OpenGL error checking is disabled
 [视频文件直接喂给识别模块（?video=）] console.log: Graph successfully started running.
 [视频文件直接喂给识别模块（?video=）] console.error: INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
-[视频文件直接喂给识别模块（?video=）] console.warning: W1219 17:58:32.166000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
-[视频文件直接喂给识别模块（?video=）] console.warning: W1219 17:58:32.167000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
-[视频文件直接喂给识别模块（?video=）] console.warning: W1219 17:58:32.201000 1922656 landmark_projection_calculator.cc:189] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 18:36:46.877000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 18:36:46.877000 1922656 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.
+[视频文件直接喂给识别模块（?video=）] console.warning: W1219 18:36:46.915000 1922656 landmark_projection_calculator.cc:189] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX.
 ✅ 视频文件直接喂给识别模块（?video=）: 摄像头/视频输入启动 — mode=camera 
 ✅ 视频文件直接喂给识别模块（?video=）: ?debug=1 时显示帧率/粒子数 — 60 fps · 22667 粒子
   截图（握拳 → 聚拢）：tests/screenshots/video-gathered-fist.jpg
   截图（张开手掌 → 散开）：tests/screenshots/video-scattered-open-palm.jpg
   截图（挥手 → 旋转）：tests/screenshots/video-wave-rotating.jpg
-  手势事件：[{"t":742,"type":"gesture","gesture":"fist"},{"t":4443,"type":"gesture","gesture":"open"},{"t":4443,"type":"state","state":"scattered","source":"gesture"},{"t":8459,"type":"gesture","gesture":"fist"},{"t":8459,"type":"state","state":"gathered","source":"gesture"},{"t":12475,"type":"gesture","gesture":"open"},{"t":12475,"type":"state","state":"scattered","source":"gesture"},{"t":12525,"type":"wave","direction":"left","vx":-0.92}]
+  手势事件：[{"t":739,"type":"gesture","gesture":"fist"},{"t":4499,"type":"gesture","gesture":"open"},{"t":4499,"type":"state","state":"scattered","source":"gesture"},{"t":8509,"type":"gesture","gesture":"fist"},{"t":8509,"type":"state","state":"gathered","source":"gesture"},{"t":12495,"type":"gesture","gesture":"open"},{"t":12495,"type":"state","state":"scattered","source":"gesture"},{"t":12596,"type":"wave","direction":"left","vx":-0.94}]
   性能：{"fps":60,"particles":24000,"pixelRatio":1,"adjustments":0,"detectMs":18.4,"raw":"Closed_Fist"}
 ✅ 视频文件直接喂给识别模块（?video=）: 张开手掌 → 散开
 ✅ 视频文件直接喂给识别模块（?video=）: 握拳 → 聚拢
@@ -70,7 +70,13 @@
 ✅ 主题切换 neutral: 无控制台报错
 
 === 非 HTTPS 地址 ===
-  跳过：没有设置 LAN_IP
+[非 HTTPS 地址] console.warning: [camera] CameraError: insecure context
+    at GestureController._openCamera (http://<局域网IP>:8765/js/gesture.js:77:40)
+    at GestureController.start (http://<局域网IP>:8765/js/gesture.js:59:29)
+    at startCamera (http://<局域网IP>:8765/js/main.js:259:19)
+    at http://<局域网IP>:8765/js/main.js:305:6
+[非 HTTPS 地址] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
+✅ 非 HTTPS 地址: 提示需要 HTTPS 并退化为触摸控制 — 摄像头需要 HTTPS 或 localhost 才能使用，已切换为触摸 / 鼠标控制：点击屏幕切换散开和聚拢，拖动旋转。
 
 === 大树布局 ===
 [大树布局] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
@@ -78,6 +84,8 @@
 ✅ 大树布局 1920×1200: 标题、按钮、说明文字不挡树 — 标题底 9.2%，左列右沿 17.7%，右列左沿 86.4%，树左右 32.8%–67.2%，底部说明顶 97.8%
 ✅ 大树布局 1920×1200: 按钮是小胶囊，点击区域 ≥ 44px — 44,44,44,44,44,44,44
 ✅ 大树布局 1920×1200: 照片卡片不压树、不压按钮 — 最大重叠面积 0.0000
+✅ 大树布局 1920×1200: 小白兔在画面里、不挡树身、不压按钮 — {"visible":3,"ui":0,"body":0,"onScreen":true,"card":0}
+✅ 大树布局 1920×1200: 照片卡片不压小白兔 — 最大重叠面积 0.0000
   截图（16:9 聚拢大树）：tests/screenshots/big-tree-gathered-16x9.jpg
 ✅ 大树布局 1920×1200: 无控制台报错
 [大树布局] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
@@ -85,6 +93,8 @@
 ✅ 大树布局 1920×1080: 标题、按钮、说明文字不挡树 — 标题底 9.2%，左列右沿 17.7%，右列左沿 86.4%，树左右 34.5%–65.5%，底部说明顶 97.5%
 ✅ 大树布局 1920×1080: 按钮是小胶囊，点击区域 ≥ 44px — 44,44,44,44,44,44,44
 ✅ 大树布局 1920×1080: 照片卡片不压树、不压按钮 — 最大重叠面积 0.0000
+✅ 大树布局 1920×1080: 小白兔在画面里、不挡树身、不压按钮 — {"visible":3,"ui":0,"body":0,"onScreen":true,"card":0}
+✅ 大树布局 1920×1080: 照片卡片不压小白兔 — 最大重叠面积 0.0000
   截图（16:9 聚拢大树）：tests/screenshots/big-tree-gathered-16x9.jpg
 ✅ 大树布局 1920×1080: 无控制台报错
 [大树布局] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
@@ -92,27 +102,33 @@
 ✅ 大树布局 1600×900: 标题、按钮、说明文字不挡树 — 标题底 9.2%，左列右沿 21.0%，右列左沿 83.9%，树左右 34.5%–65.5%，底部说明顶 97.1%
 ✅ 大树布局 1600×900: 按钮是小胶囊，点击区域 ≥ 44px — 44,44,44,44,44,44,44
 ✅ 大树布局 1600×900: 照片卡片不压树、不压按钮 — 最大重叠面积 0.0000
+✅ 大树布局 1600×900: 小白兔在画面里、不挡树身、不压按钮 — {"visible":3,"ui":0,"body":0,"onScreen":true,"card":0}
+✅ 大树布局 1600×900: 照片卡片不压小白兔 — 最大重叠面积 0.0000
 ✅ 大树布局 1600×900: 无控制台报错
 [大树布局] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
 ✅ 大树布局 1280×720: 聚拢时树高占屏幕 75–80% — 树 11.0% → 89.0%，高 78.0%
 ✅ 大树布局 1280×720: 标题、按钮、说明文字不挡树 — 标题底 9.2%，左列右沿 23.8%，右列左沿 81.9%，树左右 34.5%–65.5%，底部说明顶 96.7%
 ✅ 大树布局 1280×720: 按钮是小胶囊，点击区域 ≥ 44px — 44,44,44,44,44,44,44
 ✅ 大树布局 1280×720: 照片卡片不压树、不压按钮 — 最大重叠面积 0.0000
+✅ 大树布局 1280×720: 小白兔在画面里、不挡树身、不压按钮 — {"visible":3,"ui":0,"body":0,"onScreen":true,"card":0}
+✅ 大树布局 1280×720: 照片卡片不压小白兔 — 最大重叠面积 0.0000
 ✅ 大树布局 1280×720: 无控制台报错
 [大树布局] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
 ✅ 大树布局 1440×900: 聚拢时树高占屏幕 75–80% — 树 11.0% → 89.0%，高 78.0%
 ✅ 大树布局 1440×900: 标题、按钮、说明文字不挡树 — 标题底 9.2%，左列右沿 22.1%，右列左沿 83.1%，树左右 32.8%–67.2%，底部说明顶 97.3%
 ✅ 大树布局 1440×900: 按钮是小胶囊，点击区域 ≥ 44px — 44,44,44,44,44,44,44
 ✅ 大树布局 1440×900: 照片卡片不压树、不压按钮 — 最大重叠面积 0.0000
+✅ 大树布局 1440×900: 小白兔在画面里、不挡树身、不压按钮 — {"visible":3,"ui":0,"body":0,"onScreen":true,"card":0}
+✅ 大树布局 1440×900: 照片卡片不压小白兔 — 最大重叠面积 0.0000
 ✅ 大树布局 1440×900: 无控制台报错
 
 === 音乐律动（假麦克风） ===
 [音乐律动（假麦克风）] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
 ✅ 音乐律动（假麦克风）: 点“🎵 跟着音乐动”后麦克风打开 — 🎵 律动：开，麦克风来源：chrome-fake-device
-  不开律动：{"brightness":27.39,"maxLevel":0,"avgLevel":0,"maxBeat":0,"samples":28,"beats":0}
-  开律动：  {"brightness":31.75,"maxLevel":0.73,"avgLevel":0.46,"maxBeat":0.91,"samples":27,"beats":9}
+  不开律动：{"brightness":29.03,"maxLevel":0,"avgLevel":0,"maxBeat":0,"samples":27,"beats":0}
+  开律动：  {"brightness":34.4,"maxLevel":0.74,"avgLevel":0.46,"maxBeat":1,"samples":26,"beats":9}
 ✅ 音乐律动（假麦克风）: 检测到低音重拍 — beats=9
-✅ 音乐律动（假麦克风）: 粒子随音乐变亮 — 平均亮度 27.39 → 31.75（+15.9%）
+✅ 音乐律动（假麦克风）: 粒子随音乐变亮 — 平均亮度 29.03 → 34.4（+18.5%）
   截图（重拍瞬间）：tests/screenshots/music-mic-beat.jpg
 ✅ 音乐律动（假麦克风）: 再点一次关闭麦克风
 ✅ 音乐律动（假麦克风）: 无控制台报错
@@ -120,11 +136,11 @@
 === 内置音乐 ===
 [内置音乐] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
 ✅ 内置音乐: 默认不自动播放
-✅ 内置音乐: 点“🔔 播放音乐”后开始播放、音量适中 — {"t":2.5,"volume":0.5,"paused":false,"mic":false,"btn":"⏸ 暂停音乐"}
+✅ 内置音乐: 点“🔔 播放音乐”后开始播放、音量适中 — {"t":2.4,"volume":0.5,"paused":false,"mic":false,"btn":"⏸ 暂停音乐"}
 ✅ 内置音乐: 律动不需要麦克风
-  不放音乐：{"brightness":27.46,"maxLevel":0,"avgLevel":0,"maxBeat":0,"samples":27,"beats":0}
-  放音乐：  {"brightness":30.37,"maxLevel":0.91,"avgLevel":0.72,"maxBeat":0,"samples":41,"beats":4}
-✅ 内置音乐: 粒子随内置音乐变亮 — 平均亮度 27.46 → 30.37（+10.6%）
+  不放音乐：{"brightness":28.71,"maxLevel":0,"avgLevel":0,"maxBeat":0,"samples":26,"beats":0}
+  放音乐：  {"brightness":31.53,"maxLevel":0.9,"avgLevel":0.72,"maxBeat":0,"samples":41,"beats":4}
+✅ 内置音乐: 粒子随内置音乐变亮 — 平均亮度 28.71 → 31.53（+9.8%）
 ✅ 内置音乐: 检测到节拍 — beats=4
   截图（内置音乐播放中）：tests/screenshots/music-builtin-playing.jpg
 ✅ 内置音乐: 可以暂停
@@ -135,7 +151,7 @@
 [加密照片] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
 ✅ 加密照片: 有清单时显示“🔒 照片”按钮 — 🔒 照片
 ✅ 加密照片: 没解锁时用占位图
-✅ 加密照片: 按钮小巧且不挡树 — {"right":0.06443359375,"bottom":0.06111111111111111,"w":89.09375,"h":43,"treeLeft":0.34480096747991346,"treeTop":0.10999999999999999}
+✅ 加密照片: 按钮小巧且不挡树 — {"right":0.06443359375,"bottom":0.06111111111111111,"w":89.09375,"h":43,"treeLeft":0.34479996933810914,"treeTop":0.10999999999999999}
 ✅ 加密照片: 输错密码温和提示、仍是锁着的 — 密码好像不太对，再试一次吧 ❄️
 ✅ 加密照片: 输错不保存任何东西
 ✅ 加密照片: 输对密码后解密出原图并显示成卡片 — size=57370 cards=2
@@ -149,4 +165,20 @@
 ✅ 加密照片: 在密码框打字不触发快捷键
 ✅ 加密照片: 无控制台报错
 
-结果：78/78 通过
+=== 樱粉主题 ===
+[樱粉主题] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
+✅ 樱粉主题: 默认主题是樱粉冰雪 — blossom
+✅ 樱粉主题: 粉色粒子约占 25–35% — 粉色 27.6%（共 23957 粒）
+✅ 樱粉主题: 有粉色小挂饰（小球 / 爱心 / 蝴蝶结） — 60 个
+✅ 樱粉主题: 画面里看得到粉色 — 粉色像素 1.78%
+✅ 樱粉主题: 小白兔渲染出来了 — 白 22% 粉 2.8%；白 24% 粉 2.0%；白 25% 粉 2.3%
+✅ 樱粉主题: 散开时小白兔蹦开躲起来 — [1,1,1]
+✅ 樱粉主题: 聚拢时小白兔回到树下 — [0,0,0]
+✅ 樱粉主题: 粉色挂饰跟着音乐闪 — 粉色像素 安静 1.77% → 重拍 3.73%；内置音乐音量 0.72，截图时重拍 0.00
+✅ 樱粉主题: 无控制台报错
+  截图：/tmp/xmas-pink-gathered-1920x1200.jpg  /tmp/xmas-pink-scattered-1920x1200.jpg  /tmp/xmas-pink-music-1920x1200.jpg  /tmp/xmas-pink-bunny-closeup.jpg
+[樱粉主题-ice] console.verbose: [DOM] Input elements should have autocomplete attributes (suggested: "new-password"): (More info: https://goo.gl/9p2vKq) %o
+✅ 樱粉主题: ?theme=ice 回到纯冰雪配色 — {"theme":"aurora","cs":{"pinkFraction":0,"total":23958,"charms":0},"bunnies":false,"charms":false}
+✅ 樱粉主题: ?theme=ice 无控制台报错
+
+结果：100/100 通过

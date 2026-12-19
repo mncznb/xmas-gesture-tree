@@ -1,5 +1,6 @@
 // 自动化验收：用 Chrome 的"假摄像头"把手势视频喂给页面，检查三种手势、退化模式、控制台报错，并截图。
-// 还检查：大树布局（16:9 下树高约 78%，不被标题和按钮挡住）、音乐律动（假麦克风 / 内置音乐让粒子变亮）。
+// 还检查：大树布局（16:9 下树高约 78%，不被标题和按钮挡住）、音乐律动（假麦克风 / 内置音乐让粒子变亮）、
+// 樱粉主题（粉色粒子比例、粉色挂饰、小白兔渲染和摆放、?theme=ice 切回纯冰雪）。
 //
 // 准备：
 //   python3 tests/make_gesture_video.py          # 生成 /tmp/xmas-gestures.y4m
@@ -363,6 +364,27 @@ async function testLayout() {
       return worst;
     });
     check(`${label} ${w}×${h}: 照片卡片不压树、不压按钮`, cardOv === 0, `最大重叠面积 ${cardOv.toFixed(4)}`);
+    // 小白兔：至少 2 只在屏幕里，不挡树身、不压按钮/标题，照片卡片落点也绕开兔子（家和躲藏处都算）
+    const bun = await page.evaluate(() => {
+      const s = window.__xmas.scene, B = s.bunnies;
+      const ov = (a, o) => Math.max(0, Math.min(a.r, o.r) - Math.max(a.l, o.l)) * Math.max(0, Math.min(a.b, o.b) - Math.max(a.t, o.t));
+      const rects = B.list.filter((b) => b.visible).flatMap((b) => [b.homeRect, b.hideRect]);
+      let ui = 0, body = 0, onScreen = true, card = 0;
+      for (const r of rects) {
+        for (const o of s.uiAvoid()) ui = Math.max(ui, ov(r, o));
+        if (s.rectHitsTreeBody(r)) body++;
+        if (r.l < 0 || r.r > 1 || r.t < 0 || r.b > 1) onScreen = false;
+      }
+      for (let i = 0; i < 20; i++) for (const side of [-1, 1]) {
+        const sp = s._pickCardSpot(3.6, 4.2, side);
+        for (const r of rects) card = Math.max(card, ov(sp.rect, r));
+      }
+      // 家的位置不能压树身（躲起来时树已经散开了，不用管）
+      body = B.list.filter((b) => b.visible && s.rectHitsTreeBody(b.homeRect)).length;
+      return { visible: B.list.filter((b) => b.visible).length, ui, body, onScreen, card };
+    });
+    check(`${label} ${w}×${h}: 小白兔在画面里、不挡树身、不压按钮`, bun.visible >= 2 && bun.ui === 0 && bun.body === 0 && bun.onScreen, JSON.stringify(bun));
+    check(`${label} ${w}×${h}: 照片卡片不压小白兔`, bun.card === 0, `最大重叠面积 ${bun.card.toFixed(4)}`);
     if (w === 1920) {
       await page.evaluate(() => document.getElementById('toast').classList.add('hidden'));
       const shot = path.join(OUT, 'big-tree-gathered-16x9.jpg');
@@ -533,17 +555,124 @@ async function testEncryptedPhotos() {
   await browser.close();
 }
 
+// ---------- 9. 樱粉主题：粉色粒子、粉色挂饰、小白兔、?theme=ice 回到纯冰雪 ----------
+// 另外在 1920×1200 下截四张图：聚拢、散开、音乐律动、兔子特写（SHOT_DIR 可改输出目录）
+async function testBlossom() {
+  const label = '樱粉主题';
+  note(`\n=== ${label} ===`);
+  const SHOT = process.env.SHOT_DIR || OUT;
+  fs.mkdirSync(SHOT, { recursive: true });
+  const browser = await launch([]);
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 } });
+  const page = await ctx.newPage();
+  const errs = attachConsole(page, label);
+  await page.goto(BASE + '?nocam=1');
+  await waitFor(page, (a) => a.mode === 'fallback', 10000);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => { document.getElementById('toast').classList.add('hidden'); const s = window.__xmas.scene; s.spawnCard = () => {}; for (const c of s.cards) c.t = c.dur; });
+  await page.waitForTimeout(300);
+  const a = await getApp(page);
+  check(`${label}: 默认主题是樱粉冰雪`, a.theme === 'blossom', a.theme);
+  const st = await page.evaluate(() => ({ ...window.__xmas.scene.colorStats(), px: window.__xmas.scene.measurePink() }));
+  check(`${label}: 粉色粒子约占 25–35%`, st.pinkFraction >= 0.25 && st.pinkFraction <= 0.35, `粉色 ${(st.pinkFraction * 100).toFixed(1)}%（共 ${st.total} 粒）`);
+  check(`${label}: 有粉色小挂饰（小球 / 爱心 / 蝴蝶结）`, st.charms >= 30, `${st.charms} 个`);
+  check(`${label}: 画面里看得到粉色`, st.px.pink > 0.004, `粉色像素 ${(st.px.pink * 100).toFixed(2)}%`);
+  const bun = await page.evaluate(() => {
+    const s = window.__xmas.scene, B = s.bunnies;
+    const rects = B.screenRects();
+    return { n: rects.length, meshes: B.root.children.reduce((k, c) => k + (c.isGroup ? 1 : 0), 0), px: rects.map((r) => s.measurePink(r)), rects };
+  });
+  check(`${label}: 小白兔渲染出来了`, bun.n >= 2 && bun.px.every((p) => p.white > 0.08), bun.px.map((p) => `白 ${(p.white * 100).toFixed(0)}% 粉 ${(p.pink * 100).toFixed(1)}%`).join('；'));
+  await page.screenshot({ quality: 90, path: path.join(SHOT, 'xmas-pink-gathered-1920x1200.jpg') });
+  // 散开：兔子蹦去躲起来；聚拢：回来
+  const home = await page.evaluate(() => window.__xmas.scene.bunnies.list.map((b) => b.holder.position.toArray()));
+  await page.click('#btnToggle');
+  await waitFor(page, (x) => x.state === 'scattered' && x.mix >= 0.999, 6000);
+  await page.waitForTimeout(800);
+  const away = await page.evaluate(() => window.__xmas.scene.bunnies.list.map((b) => ({ p: b.holder.position.toArray(), q: b.q, d: b.home.distanceTo(b.hide) })));
+  const moved = away.filter((b, i) => b.q > 0.99 && (b.d < 0.1 || Math.hypot(b.p[0] - home[i][0], b.p[2] - home[i][2]) > 0.5)).length;
+  check(`${label}: 散开时小白兔蹦开躲起来`, moved === away.length, JSON.stringify(away.map((b) => +b.q.toFixed(2))));
+  await page.screenshot({ quality: 90, path: path.join(SHOT, 'xmas-pink-scattered-1920x1200.jpg') });
+  await page.click('#btnToggle');
+  await waitFor(page, (x) => x.state === 'gathered' && x.mix <= 0.001, 6000);
+  await page.waitForTimeout(800);
+  const back = await page.evaluate(() => window.__xmas.scene.bunnies.list.map((b) => ({ q: b.q, d: Math.hypot(b.holder.position.x - b.home.x, b.holder.position.z - b.home.z) })));
+  check(`${label}: 聚拢时小白兔回到树下`, back.every((b) => b.q < 0.01 && b.d < 0.05), JSON.stringify(back.map((b) => +b.q.toFixed(2))));
+
+  // 音乐律动：粉色挂饰跟着重拍变大变亮
+  await page.click('#btnMusic');
+  await waitFor(page, (x) => x.audio.music, 8000);
+  await page.waitForTimeout(1500);
+  // 截图尽量等到一个重拍（最多等 8 秒）
+  const beat = await page.evaluate(() => new Promise((r) => {
+    const t0 = performance.now(), n0 = window.__xmas.audio.beats; let max = 0;
+    const f = () => {
+      const b = window.__xmas.scene.music.beat; max = Math.max(max, b);
+      if (b > 0.6 || performance.now() - t0 > 8000) r({ now: b, max, beats: window.__xmas.audio.beats - n0, level: window.__xmas.scene.music.level });
+      else requestAnimationFrame(f);
+    };
+    f();
+  }));
+  await page.screenshot({ quality: 90, path: path.join(SHOT, 'xmas-pink-music-1920x1200.jpg') });
+  // 粉色挂饰跟着音乐闪：内置歌曲什么时候有重拍不好控制，这里临时换成固定的“安静 / 重拍”音源，比较画面里粉色的面积
+  const charmBeat = await page.evaluate(async () => {
+    const s = window.__xmas.scene, real = s.audioSource;
+    const frames = (n) => new Promise((r) => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    const avg = async (src) => { s.audioSource = { update: () => src }; let t = 0; for (let i = 0; i < 6; i++) { await frames(2); t += s.measurePink().pink; } return t / 6; };
+    const quiet = await avg({ level: 0, bass: 0, beat: 0 });
+    const loud = await avg({ level: 0.9, bass: 0.9, beat: 1 });
+    s.audioSource = real;
+    return { shared: s.charmMat.uniforms.uBeat === s.treeMat.uniforms.uBeat, quiet, loud };
+  });
+  check(`${label}: 粉色挂饰跟着音乐闪`, charmBeat.shared && charmBeat.loud > charmBeat.quiet * 1.15 && beat.level > 0.1,
+    `粉色像素 安静 ${(charmBeat.quiet * 100).toFixed(2)}% → 重拍 ${(charmBeat.loud * 100).toFixed(2)}%；内置音乐音量 ${beat.level.toFixed(2)}，截图时重拍 ${beat.now.toFixed(2)}`);
+  await page.click('#btnMusic');
+  check(`${label}: 无控制台报错`, errs.length === 0, errs.join(' | '));
+  note(`  截图：${['gathered-1920x1200', 'scattered-1920x1200', 'music-1920x1200', 'bunny-closeup'].map((x) => path.join(SHOT, `xmas-pink-${x}.jpg`)).join('  ')}`);
+
+  // ?theme=ice：原来的纯冰雪配色，没有粉色挂饰和兔子
+  const ice = await ctx.newPage();
+  const errs2 = attachConsole(ice, label + '-ice');
+  await ice.goto(BASE + '?nocam=1&theme=ice');
+  await waitFor(ice, (x) => x.mode === 'fallback', 10000);
+  await ice.waitForTimeout(1500);
+  const is = await ice.evaluate(() => { const s = window.__xmas.scene; return { theme: window.__xmas.theme, cs: s.colorStats(), bunnies: !!s.bunnies, charms: !!s.charms }; });
+  check(`${label}: ?theme=ice 回到纯冰雪配色`, is.theme === 'aurora' && is.cs.pinkFraction === 0 && !is.bunnies && !is.charms, JSON.stringify(is));
+  check(`${label}: ?theme=ice 无控制台报错`, errs2.length === 0, errs2.join(' | '));
+
+  // 兔子特写：2 倍像素密度，截右边两只兔子
+  const zctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, deviceScaleFactor: 2 });
+  const zp = await zctx.newPage();
+  await zp.goto(BASE + '?nocam=1');
+  await waitFor(zp, (x) => x.mode === 'fallback', 10000);
+  await zp.waitForTimeout(2500);
+  const rs = await zp.evaluate(() => { const s = window.__xmas.scene; s.spawnCard = () => {}; for (const c of s.cards) c.t = c.dur; return s.bunnies.screenRects(); });
+  const pick = rs.length > 2 ? rs.slice(1) : rs;
+  const u = { l: Math.min(...pick.map((r) => r.l)), r: Math.max(...pick.map((r) => r.r)), t: Math.min(...pick.map((r) => r.t)), b: Math.max(...pick.map((r) => r.b)) };
+  const cw = (u.r - u.l + 0.06) * 1920, ch = (u.b - u.t + 0.07) * 1200;
+  const clip = { x: Math.max(0, (u.l - 0.03) * 1920), y: Math.max(0, (u.t - 0.04) * 1200), width: cw, height: ch };
+  clip.width = Math.min(clip.width, 1920 - clip.x); clip.height = Math.min(clip.height, 1200 - clip.y);
+  await zp.waitForTimeout(400);
+  await zp.screenshot({ quality: 92, path: path.join(SHOT, 'xmas-pink-bunny-closeup.jpg'), clip });
+  await browser.close();
+}
+
+// ONLY=testBlossom,testLayout 只跑其中几项（调试用）
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const run = (name, fn) => (!ONLY || ONLY.includes(name) ? fn() : null);
 if (!fs.existsSync(Y4M)) { console.error(`缺少 ${Y4M}，先运行 python3 tests/make_gesture_video.py`); process.exit(1); }
-await testCamera('假摄像头（Chrome fake device 播放手势视频）', BASE + '?debug=1',
-  ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${Y4M}`, `--use-file-for-fake-audio-capture=${BEAT_WAV}`]);
-await testCamera('视频文件直接喂给识别模块（?video=）', BASE + '?debug=1&video=tests/media/gestures.mp4', ['--autoplay-policy=no-user-gesture-required']);
-await testFallback();
-await testThemeNeutral();
-await testInsecure();
-await testLayout();
-await testMicReactive();
-await testBuiltinMusic();
-await testEncryptedPhotos();
+await run('testCamera', () => testCamera('假摄像头（Chrome fake device 播放手势视频）', BASE + '?debug=1',
+  ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${Y4M}`, `--use-file-for-fake-audio-capture=${BEAT_WAV}`]));
+await run('testCamera', () => testCamera('视频文件直接喂给识别模块（?video=）', BASE + '?debug=1&video=tests/media/gestures.mp4', ['--autoplay-policy=no-user-gesture-required']));
+await run('testFallback', testFallback);
+await run('testThemeNeutral', testThemeNeutral);
+await run('testInsecure', testInsecure);
+await run('testLayout', testLayout);
+await run('testMicReactive', testMicReactive);
+await run('testBuiltinMusic', testBuiltinMusic);
+await run('testEncryptedPhotos', testEncryptedPhotos);
+await run('testBlossom', testBlossom);
 
 const failed = results.filter((r) => !r.ok);
 note(`\n结果：${results.length - failed.length}/${results.length} 通过`);
