@@ -49,19 +49,20 @@
       <div class="music">
         <button id="btnMic" class="btn btn-music" type="button">🎵 跟着音乐动</button>
         <button id="btnMusic" class="btn btn-music" type="button">🔔 播放音乐</button>
+        <button id="btnHelp" class="btn btn-help" type="button" aria-label="操作说明" aria-expanded="true">❔</button>
       </div>
       <div id="status" class="status">正在启动…</div>
-      <div id="hint" class="hint"></div>
+      <div id="hint" class="hint fadeable"></div>
     </div>
     <div class="buttons">
       <button id="btnToggle" class="btn" type="button">✋ 散开</button>
-      <button id="btnCam" class="btn" type="button">📷 摄像头：开</button>
-      <button id="btnPreview" class="btn" type="button">🪟 小窗：开</button>
+      <button id="btnCam" class="btn" type="button">📷 摄像头 开</button>
+      <button id="btnPreview" class="btn" type="button">🪟 小窗 开</button>
       <button id="btnFull" class="btn" type="button">⛶ 全屏</button>
     </div>
   </div>
 
-  <p class="privacy">🔒 摄像头画面和麦克风声音都只在本机浏览器里实时分析（识别手势、跟着音乐律动），不录制、不录音、不保存、不上传。</p>
+  <p id="privacy" class="privacy fadeable">🔒 摄像头画面和麦克风声音都只在本机浏览器里实时分析（识别手势、跟着音乐律动），不录制、不录音、不保存、不上传。</p>
 
   <noscript><p class="toast">请开启 JavaScript 后再打开本页面。</p></noscript>
   <script type="module" src="js/main.js"></script>

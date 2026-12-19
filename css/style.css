@@ -50,36 +50,41 @@ html, body {
   background: radial-gradient(ellipse at 50% 50%, rgba(230,250,255,0) 35%, rgba(200,235,255,0.35) 75%, rgba(235,250,255,0.75) 100%); }
 @keyframes frost { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 
-/* ---------- 底部状态和按钮（车机屏幕：大按钮、大字） ---------- */
-/* 横屏：左下角一列（音乐按钮 + 状态 + 提示），右下角一列（其他按钮），中间留给圣诞树 */
+/* ---------- 底部状态和按钮（车机屏幕：小胶囊，手指点击区域 ≥ 44px，半透明，不挡树和照片） ---------- */
+/* 横屏：左下角（音乐按钮一行 + 状态 + 提示），右下角 2×2 小胶囊，中间留给圣诞树 */
 .bottom {
-  position: fixed; left: 0; right: 0; bottom: 48px; padding: 0 24px;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; pointer-events: none;
+  position: fixed; left: 0; right: 0; bottom: 30px; padding: 0 16px;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; pointer-events: none;
 }
-.left { display: flex; flex-direction: column; gap: 10px; max-width: 30vw; }
-.music { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; pointer-events: auto; }
+.left { display: flex; flex-direction: column; gap: 6px; max-width: 30vw; }
+.music { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: auto; }
 .status {
   align-self: flex-start;
-  font-size: clamp(24px, 2.4vw, 36px); font-weight: 600; padding: 12px 24px; border-radius: 999px;
-  background: rgba(10, 25, 50, 0.55); border: 1px solid rgba(170, 215, 255, 0.35);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  font-size: clamp(14px, 1.15vw, 18px); font-weight: 600; padding: 4px 12px; border-radius: 999px;
+  color: rgba(234, 246, 255, 0.85);
+  background: rgba(10, 25, 50, 0.35); border: 1px solid rgba(170, 215, 255, 0.22);
 }
-.hint { white-space: pre-line; line-height: 1.45; font-size: clamp(18px, 1.6vw, 26px); color: rgba(225, 240, 255, 0.85); text-shadow: 0 1px 6px #000; padding-left: 8px; }
-.buttons { display: flex; flex-direction: column; align-items: stretch; gap: 12px; pointer-events: auto; max-width: 30vw; }
+.hint { white-space: pre-line; line-height: 1.4; font-size: clamp(12px, 0.95vw, 15px); color: rgba(225, 240, 255, 0.7); text-shadow: 0 1px 4px #000; padding-left: 6px; }
+/* 提示和隐私说明几秒后淡出，点 ❔ 再显示 */
+.fadeable { transition: opacity 1.2s ease; }
+.fadeable.faded { opacity: 0; }
+.buttons {
+  display: grid; grid-template-columns: repeat(2, auto); gap: 8px; pointer-events: auto; max-width: 30vw;
+}
 .btn {
-  min-width: 150px; min-height: 76px; padding: 0 26px;
-  font: inherit; font-size: clamp(22px, 1.9vw, 30px); font-weight: 600; color: #eaf6ff;
-  background: rgba(20, 45, 85, 0.6); border: 2px solid rgba(170, 220, 255, 0.45); border-radius: 22px;
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer;
+  min-height: 44px; padding: 0 14px; white-space: nowrap;
+  font: inherit; font-size: clamp(14px, 1.05vw, 17px); font-weight: 600; color: rgba(234, 246, 255, 0.9);
+  background: rgba(20, 45, 85, 0.32); border: 1px solid rgba(170, 220, 255, 0.3); border-radius: 999px;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); cursor: pointer;
 }
-.btn:active { transform: scale(0.96); background: rgba(60, 110, 170, 0.7); }
+.btn:active { transform: scale(0.96); background: rgba(60, 110, 170, 0.6); }
 .btn.off { opacity: 0.6; }
-.btn-music, .buttons .btn { min-width: 240px; }
-.btn.on { background: rgba(40, 130, 150, 0.7); border-color: rgba(150, 255, 230, 0.8); box-shadow: 0 0 18px rgba(120, 255, 220, 0.35); }
+.btn-help { min-width: 44px; padding: 0; font-size: clamp(15px, 1.1vw, 18px); }
+.btn.on { background: rgba(40, 130, 150, 0.5); border-color: rgba(150, 255, 230, 0.6); box-shadow: 0 0 10px rgba(120, 255, 220, 0.25); }
 
 .privacy {
-  position: fixed; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; pointer-events: none;
-  font-size: clamp(13px, 1.05vw, 17px); color: rgba(220, 235, 255, 0.7);
+  position: fixed; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; pointer-events: none;
+  font-size: clamp(11px, 0.75vw, 13px); color: rgba(220, 235, 255, 0.45);
 }
 
 /* ---------- 提示条 ---------- */
@@ -138,11 +143,9 @@ html, body {
 .lock-msg.warn { color: #ffe2b8; }
 
 @media (max-width: 900px), (max-aspect-ratio: 1/1) {
-  .bottom { flex-direction: column; align-items: stretch; bottom: 48px; }
+  .bottom { flex-direction: column; align-items: stretch; bottom: 30px; }
   .left { max-width: none; }
-  .music { flex-direction: row; justify-content: center; }
-  .btn-music, .buttons .btn { min-width: 120px; }
-  .buttons { flex-direction: row; flex-wrap: wrap; justify-content: center; max-width: none; }
-  .btn { min-width: 120px; min-height: 64px; }
+  .music { justify-content: center; }
+  .buttons { display: flex; flex-wrap: wrap; justify-content: center; max-width: none; }
   .preview { width: 160px; }
 }

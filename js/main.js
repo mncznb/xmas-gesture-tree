@@ -34,6 +34,14 @@ if (theme.title.fontUrl && 'FontFace' in window) {
 
 // ---------- 场景 ----------
 const scene = new XmasScene($('scene'), theme, CONFIG);
+// 照片卡片要避开的界面：按钮、状态、提示、标题、左上角照片锁、小窗预览（屏幕比例 0–1）
+scene.uiAvoid = () => ['.left', '.buttons', '#titleText', '#lock', '#previewWrap'].flatMap((sel) => {
+  const el = document.querySelector(sel);
+  if (!el || el.classList.contains('hidden')) return [];
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return [];
+  return [{ l: r.left / innerWidth, r: r.right / innerWidth, t: r.top / innerHeight, b: r.bottom / innerHeight }];
+});
 app.scene = scene;
 scene.onFlash = () => {
   const fl = $('flash');
@@ -72,8 +80,24 @@ function setHint() {
   hintEl.textContent = app.mode === 'camera'
     ? '✋ 张开手掌 = 散开\n✊ 握拳 = 聚拢\n👋 左右挥手 = 旋转'
     : '👆 点击屏幕 = 散开 / 聚拢\n↔️ 拖动 = 旋转';
+  showHelp(8000);
 }
 app.state = 'gathered';
+
+// 操作提示和隐私说明：开头显示几秒后淡出，点左下角 ❔ 再显示一会儿
+const helpBtn = $('btnHelp'), fadeEls = [hintEl, $('privacy')];
+let helpTimer = 0;
+function showHelp(ms = 9000) {
+  for (const el of fadeEls) el.classList.remove('faded');
+  helpBtn.setAttribute('aria-expanded', 'true');
+  clearTimeout(helpTimer);
+  helpTimer = setTimeout(() => {
+    for (const el of fadeEls) el.classList.add('faded');
+    helpBtn.setAttribute('aria-expanded', 'false');
+  }, ms);
+}
+helpBtn.addEventListener('click', () => showHelp());
+showHelp(10000);
 
 // ---------- 鼠标 / 触摸（退化模式，有摄像头时也能用） ----------
 const canvas = $('scene');
@@ -235,7 +259,7 @@ async function startCamera() {
     await gesture.start(src || undefined);
     app.mode = 'camera';
     app.input = src ? 'video-file' : 'camera';
-    $('btnCam').textContent = '📷 摄像头：开'; $('btnCam').classList.remove('off');
+    $('btnCam').textContent = '📷 摄像头 开'; $('btnCam').classList.remove('off');
     previewWrap.classList.toggle('hidden', !previewOn);
     $('previewLabel').textContent = src ? '测试视频（本地）' : '本地预览，不上传';
     toast(src ? '正在用测试视频代替摄像头' : '摄像头已开启：张开手掌试试 ✋', 4000);
@@ -252,7 +276,7 @@ async function startCamera() {
 function enterFallback(reason) {
   app.mode = 'fallback';
   app.fallbackReason = reason;
-  $('btnCam').textContent = '📷 摄像头：关'; $('btnCam').classList.add('off');
+  $('btnCam').textContent = '📷 摄像头 关'; $('btnCam').classList.add('off');
   previewWrap.classList.add('hidden');
   toast(`${reason}，已切换为触摸 / 鼠标控制：点击屏幕切换散开和聚拢，拖动旋转。`, 9000);
   setHint(); showStatus();
@@ -262,7 +286,7 @@ $('btnCam').addEventListener('click', () => {
   if (app.mode === 'camera') {
     gesture.stop();
     app.mode = 'fallback';
-    $('btnCam').textContent = '📷 摄像头：关'; $('btnCam').classList.add('off');
+    $('btnCam').textContent = '📷 摄像头 关'; $('btnCam').classList.add('off');
     previewWrap.classList.add('hidden');
     toast('摄像头已关闭，可以点击和拖动屏幕控制。', 4000);
     setHint(); showStatus();
@@ -272,7 +296,7 @@ $('btnCam').addEventListener('click', () => {
 });
 $('btnPreview').addEventListener('click', () => {
   previewOn = !previewOn;
-  $('btnPreview').textContent = previewOn ? '🪟 小窗：开' : '🪟 小窗：关';
+  $('btnPreview').textContent = previewOn ? '🪟 小窗 开' : '🪟 小窗 关';
   $('btnPreview').classList.toggle('off', !previewOn);
   previewWrap.classList.toggle('hidden', !previewOn || app.mode !== 'camera');
 });

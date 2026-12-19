@@ -325,7 +325,7 @@ async function testLayout() {
   const label = '大树布局';
   note(`\n=== ${label} ===`);
   const browser = await launch([]);
-  for (const [w, h] of [[1920, 1080], [1600, 900], [1280, 720], [1440, 900]]) {
+  for (const [w, h] of [[1920, 1200], [1920, 1080], [1600, 900], [1280, 720], [1440, 900]]) {
     const page = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage();
     const errs = attachConsole(page, label);
     await page.goto(BASE + '?nocam=1');
@@ -343,6 +343,26 @@ async function testLayout() {
     const clear = r.title.b <= box.top + 0.005 && r.left.r <= box.left && r.buttons.l >= box.right && r.privacy.t >= box.bottom;
     check(`${label} ${w}×${h}: 标题、按钮、说明文字不挡树`, clear,
       `标题底 ${f(r.title.b)}，左列右沿 ${f(r.left.r)}，右列左沿 ${f(r.buttons.l)}，树左右 ${f(box.left)}–${f(box.right)}，底部说明顶 ${f(r.privacy.t)}`);
+    const btnH = await page.evaluate(() => [...document.querySelectorAll('.btn')].map((b) => Math.round(b.getBoundingClientRect().height)));
+    check(`${label} ${w}×${h}: 按钮是小胶囊，点击区域 ≥ 44px`, btnH.every((x) => x >= 44 && x <= 52), btnH.join(','));
+    // 照片卡片的落点避开树、按钮、标题，两张卡片也不互相重叠
+    const cardOv = await page.evaluate(() => {
+      const s = window.__xmas.scene; let worst = 0;
+      const ov = (a, o) => Math.max(0, Math.min(a.r, o.r) - Math.max(a.l, o.l)) * Math.max(0, Math.min(a.b, o.b) - Math.max(a.t, o.t));
+      const T = s.treeScreenBox(), tree = { l: T.left, r: T.right, t: T.top, b: T.bottom };
+      for (let i = 0; i < 20; i++) {
+        const spots = [];
+        for (const side of [-1, 1]) {
+          const sp = s._pickCardSpot(3.6, 4.2, side); spots.push(sp.rect);
+          s.cards.push({ side, rect: sp.rect }); // 临时占位，让第二张避开第一张
+        }
+        s.cards.splice(-2, 2);
+        for (const r of spots) for (const o of [tree, ...s.uiAvoid()]) worst = Math.max(worst, ov(r, o));
+        worst = Math.max(worst, ov(spots[0], spots[1]));
+      }
+      return worst;
+    });
+    check(`${label} ${w}×${h}: 照片卡片不压树、不压按钮`, cardOv === 0, `最大重叠面积 ${cardOv.toFixed(4)}`);
     if (w === 1920) {
       await page.evaluate(() => document.getElementById('toast').classList.add('hidden'));
       const shot = path.join(OUT, 'big-tree-gathered-16x9.jpg');

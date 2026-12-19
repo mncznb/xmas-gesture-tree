@@ -436,7 +436,8 @@ export class XmasScene {
   addSpin(v) { this.rotVel = THREE.MathUtils.clamp(this.rotVel + v, -6, 6); }
   setSpin(v) { this.rotVel = THREE.MathUtils.clamp(v, -6, 6); }
 
-  // 照片卡片：image 是已经画好的 canvas
+  // 照片卡片：image 是已经画好的 canvas。
+  // 终点按屏幕位置挑：避开聚拢的树、按钮/标题等界面（this.uiAvoid 返回的屏幕矩形，0–1 比例），也不和另一张卡片重叠。
   spawnCard(canvas) {
     if (this.cards.length >= 2) return;
     const tex = new THREE.CanvasTexture(canvas);
@@ -445,20 +446,50 @@ export class XmasScene {
     const h = 4.2, w = h * aspect;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    const side = Math.random() < 0.5 ? -1 : 1;
+    const other = this.cards[0];
+    const side = other ? -other.side : (Math.random() < 0.5 ? -1 : 1);
+    const spot = this._pickCardSpot(w, h, side);
     const startY = TREE_Y0 + 2 + Math.random() * 5;
-    mesh.position.set(side * 0.6, startY, 0.5);
+    mesh.position.set(spot.side * 0.6, startY, 0.5);
     mesh.scale.setScalar(0.05);
     mesh.renderOrder = 5;
     this.scene.add(mesh);
-    this.cards.push({
-      mesh, tex, t: 0, dur: 7.5, side,
-      from: mesh.position.clone(),
-      // 终点按相机位置算：离相机 12–15 远，飘到树的两侧
-      to: new THREE.Vector3(side * (6.5 + Math.random() * 2.5), startY * 0.3 + 2.2 + Math.random() * 1.6 + this.camera.position.y - 0.6,
-        this.camera.position.z - 15 + Math.random() * 3),
-      tilt: (Math.random() - 0.5) * 0.5,
-    });
+    this.cards.push({ mesh, tex, t: 0, dur: 7.5, side: spot.side, from: mesh.position.clone(), to: spot.pos, tilt: spot.tilt, rect: spot.rect });
+  }
+
+  // 卡片落点：在树两侧的空地上随机试一些位置，挑第一个不挡树、不压按钮的；放不下就把卡片缩小一点再试。
+  _pickCardSpot(w, h, side) {
+    const cam = this.camera, aspect = cam.aspect;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const tree = this.treeScreenBox();
+    const m = 0.012; // 留一点边
+    const avoid = [{ l: tree.left - m, r: tree.right + m, t: tree.top - m, b: tree.bottom + m }];
+    for (const r of (this.uiAvoid ? this.uiAvoid() : [])) avoid.push({ l: r.l - m, r: r.r + m, t: r.t - m, b: r.b + m });
+    for (const c of this.cards) if (c.rect) avoid.push(c.rect);
+    const overlap = (a) => avoid.reduce((sum, o) => sum + Math.max(0, Math.min(a.r, o.r) - Math.max(a.l, o.l)) * Math.max(0, Math.min(a.b, o.b) - Math.max(a.t, o.t)), 0);
+    const bob = 0.18; // 上下飘动的幅度（世界单位）
+    let best = null;
+    for (const frac of [0.34, 0.3, 0.26, 0.22]) {           // 卡片高度占屏幕高度的比例
+      const D = h / (2 * tanH * frac);
+      for (let i = 0; i < 40; i++) {
+        const sd = i < 30 ? side : -side;
+        const tilt = (Math.random() - 0.5) * 0.3;
+        // 旋转后的外接框（屏幕比例）
+        const wFrac = (w * Math.abs(Math.cos(tilt)) + h * Math.abs(Math.sin(tilt))) / (2 * D * tanH * aspect);
+        const hFrac = (w * Math.abs(Math.sin(tilt)) + (h + 2 * bob) * Math.abs(Math.cos(tilt))) / (2 * D * tanH);
+        const cx = sd < 0 ? 0.01 + wFrac / 2 + Math.random() * Math.max(0, tree.left - 0.02 - wFrac)
+                          : 0.99 - wFrac / 2 - Math.random() * Math.max(0, 0.98 - tree.right - wFrac);
+        const cy = 0.01 + hFrac / 2 + Math.random() * Math.max(0, 0.98 - hFrac);
+        const rect = { l: cx - wFrac / 2, r: cx + wFrac / 2, t: cy - hFrac / 2, b: cy + hFrac / 2 };
+        const ov = overlap(rect);
+        if (!best || ov < best.ov) best = { ov, rect, tilt, side: sd, D, cx, cy };
+        if (ov === 0) break;
+      }
+      if (best.ov === 0) break;
+    }
+    const { D, cx, cy } = best;
+    const pos = new THREE.Vector3((cx * 2 - 1) * D * tanH * aspect, cam.position.y + (1 - cy * 2) * D * tanH, cam.position.z - D);
+    return { pos, tilt: best.tilt, side: best.side, rect: best.rect };
   }
 
   // ---------- 内部 ----------
